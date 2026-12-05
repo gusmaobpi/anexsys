@@ -37,6 +37,14 @@ class SaveCollaboratorBody {
   @IsOptional()
   @IsIn(['active', 'inactive'])
   status?: 'active' | 'inactive';
+
+  @IsOptional()
+  @IsString()
+  portraitMimeType?: string | null;
+
+  @IsOptional()
+  @IsString()
+  portraitBase64?: string | null;
 }
 
 class ScheduleMarkBody {
@@ -125,6 +133,8 @@ export class FloorScheduleController {
         dailyRate: body.dailyRate,
         piecesPerDay: body.piecesPerDay,
         status: body.status ?? 'active',
+        portraitMimeType: body.portraitMimeType,
+        portraitBase64: body.portraitBase64,
       },
       this.actor(request),
     );

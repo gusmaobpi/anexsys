@@ -108,6 +108,7 @@ describe('applyPendingMigrations', () => {
     assert.equal(executedQueries.some((sql) => sql.includes('version_suffix TYPE varchar(8)')), true);
     assert.equal(executedQueries.some((sql) => sql.includes('ADD COLUMN IF NOT EXISTS show_item_model')), true);
     assert.equal(executedQueries.some((sql) => sql.includes('ADD COLUMN IF NOT EXISTS show_item_serial')), true);
+    assert.equal(executedQueries.some((sql) => sql.includes('CREATE TABLE IF NOT EXISTS floor_display_codes')), true);
   });
 
   it('still repairs the schema when TypeORM cannot load the migration files', async () => {

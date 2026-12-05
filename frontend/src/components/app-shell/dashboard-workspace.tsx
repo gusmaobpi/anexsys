@@ -2,6 +2,7 @@
 
 import { useWorkspaceRegistration } from "@/components/app-shell/workspace-manager";
 import { DashboardAlertLists, useDashboardHome } from "@/components/app-shell/dashboard-alerts";
+import { SewingRoomBoard } from "@/components/production/sewing-room-board";
 import { osStatusLabel } from "@/components/service-orders/os-list";
 import { formatOsMoney } from "@/components/service-orders/service-order-workspace-view-model";
 import { useSession } from "@/components/providers/session-provider";
@@ -152,38 +153,9 @@ export function DashboardWorkspace() {
             )}
           </article>
 
-          {/* 3. QUEM PRODUZIU HOJE + RADAR DA ESTEIRA E TEMPOS POR GRAU */}
-          <section className="card-grid">
-            <article className="mini-card">
-              <h3>Quem produziu hoje (Detalhe por OS e Grau)</h3>
-              {home.produced.length === 0 ? (
-                <p className="field__hint">Ninguém clicou Terminei hoje nesta filial.</p>
-              ) : (
-                <div className="data-table-wrapper">
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>Nome</th>
-                        <th>Peças</th>
-                        <th>OS</th>
-                        <th>Graus</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {home.produced.map((row) => (
-                        <tr key={row.userId}>
-                          <td><strong>{row.displayName}</strong></td>
-                          <td>{row.pieces}</td>
-                          <td>{row.orderNos.join(", ")}</td>
-                          <td>{row.grades.length === 0 ? "Sem grau" : row.grades.join(", ")}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </article>
+          <SewingRoomBoard mode="embed" />
 
+          <section className="card-grid">
             <article className="mini-card">
               <DashboardAlertLists home={home} />
             </article>

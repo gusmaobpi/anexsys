@@ -42,6 +42,7 @@ import { PrivacyCycle1760000063000 } from './migrations/1760000063000-privacy-cy
 import { MessagingChannels1760000064000 } from './migrations/1760000064000-messaging-channels';
 import { OnboardingRegistrations1760000065000 } from './migrations/1760000065000-onboarding-registrations';
 import { OsItemModelSerial1760000066000 } from './migrations/1760000066000-os-item-model-serial';
+import { FloorDisplayCodes1760000067000 } from './migrations/1760000067000-floor-display-codes';
 
 export async function applyPendingMigrations(dataSource: DataSource): Promise<void> {
   if (typeof dataSource.runMigrations === 'function') {
@@ -73,6 +74,7 @@ export async function ensureAtelierOsSchema(dataSource: DataSource): Promise<voi
       await new MessagingChannels1760000064000().up(queryRunner);
       await new OnboardingRegistrations1760000065000().up(queryRunner);
       await new OsItemModelSerial1760000066000().up(queryRunner);
+      await new FloorDisplayCodes1760000067000().up(queryRunner);
       await new DashboardParameters1760000057000().up(queryRunner);
       await new IntegrationRuns1760000059000().up(queryRunner);
       await new PaymentMachineWait1760000049000().up(queryRunner);

@@ -17,6 +17,8 @@ export type CollaboratorRecord = {
   profile: CollaboratorProfile | null;
   dailyRate: number;
   piecesPerDay: number;
+  portraitMimeType?: string | null;
+  portraitBase64?: string | null;
 };
 
 export const collaboratorProfileLabel: Record<CollaboratorProfile, string> = {

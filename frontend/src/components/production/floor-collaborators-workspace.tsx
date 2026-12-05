@@ -18,6 +18,7 @@ import {
 } from "@/components/production/floor-collaborator-list";
 import { useSession } from "@/components/providers/session-provider";
 import { CadastroListPanel } from "@/components/ui/cadastro-list-panel";
+import { BrandFrame } from "@/components/ui/brand-frame";
 import { describeWorkspaceError, WorkspaceFlash } from "@/components/ui/workspace-flash";
 
 type UserOption = { id: string; displayName: string; status: string };
@@ -28,12 +29,14 @@ type CollaboratorForm = {
   dailyRate: string;
   piecesPerDay: string;
   active: boolean;
+  portraitMimeType: string | null;
+  portraitBase64: string | null;
 };
 
 const LIST_PATH = "/floor-collaborators";
 
 function emptyForm(): CollaboratorForm {
-  return { userId: "", profile: "tecnico", dailyRate: "0", piecesPerDay: "0", active: true };
+  return { userId: "", profile: "tecnico", dailyRate: "0", piecesPerDay: "0", active: true, portraitMimeType: null, portraitBase64: null };
 }
 
 function notifyCollaboratorsChanged() {
@@ -155,6 +158,8 @@ export function FloorCollaboratorsWorkspace() {
       dailyRate: String(record.dailyRate),
       piecesPerDay: String(record.piecesPerDay),
       active: record.status === "active",
+      portraitMimeType: record.portraitMimeType ?? null,
+      portraitBase64: record.portraitBase64 ?? null,
     });
   }, [collaborators, focusRecordId, hydrated, setForm, workspaceMode]);
 
@@ -238,6 +243,9 @@ export function FloorCollaboratorsWorkspace() {
           dailyRate,
           piecesPerDay,
           status: form.active ? "active" : "inactive",
+          ...(workspaceMode === "new" && !form.portraitBase64
+            ? {}
+            : { portraitMimeType: form.portraitMimeType, portraitBase64: form.portraitBase64 }),
         }),
       });
       setFlash(workspaceMode === "new" ? "Colaborador vinculado." : "Colaborador atualizado.");
@@ -421,6 +429,19 @@ export function FloorCollaboratorsWorkspace() {
                   value={form.piecesPerDay}
                 />
               </label>
+              <BrandFrame
+                hint="Esta foto aparece na sala das costureiras."
+                image={form.portraitBase64 && form.portraitMimeType ? { mimeType: form.portraitMimeType, contentBase64: form.portraitBase64 } : null}
+                kind="portrait"
+                label="Foto"
+                onChange={(image) =>
+                  setForm((current) => ({
+                    ...current,
+                    portraitMimeType: image?.mimeType ?? null,
+                    portraitBase64: image?.contentBase64 ?? null,
+                  }))
+                }
+              />
               <label className="field field--checkbox">
                 <input
                   checked={form.active}

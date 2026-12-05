@@ -111,7 +111,8 @@ export class FloorScheduleService {
     const rows = await this.dataSource.query(
       `SELECT t.id, t.user_id AS "userId", t.status, t.profile_code AS "profile",
               t.daily_rate AS "dailyRate", t.pieces_per_day AS "piecesPerDay",
-              u.display_name AS "displayName"
+              u.display_name AS "displayName",
+              u.portrait_mime_type AS "portraitMimeType", u.portrait_base64 AS "portraitBase64"
        FROM floor_technicians t
        JOIN user_identities u ON u.id = t.user_id
        WHERE t.tenant_id = $1
@@ -127,7 +128,15 @@ export class FloorScheduleService {
 
   async saveCollaborator(
     tenantId: string,
-    input: { userId: string; profile: FloorProfile; dailyRate: number; piecesPerDay: number; status: 'active' | 'inactive' },
+    input: {
+      userId: string;
+      profile: FloorProfile;
+      dailyRate: number;
+      piecesPerDay: number;
+      status: 'active' | 'inactive';
+      portraitMimeType?: string | null;
+      portraitBase64?: string | null;
+    },
     actorUserId: string,
   ) {
     if (input.dailyRate < 0 || input.dailyRate > 999999.99 || !Number.isFinite(input.dailyRate)) {
@@ -166,6 +175,13 @@ export class FloorScheduleService {
       }
       await this.linkProfile(manager, tenantId, input.userId, input.profile, actorUserId);
     });
+    if (input.portraitMimeType !== undefined || input.portraitBase64 !== undefined) {
+      await this.identityService.updateUser(input.userId, {
+        portraitMimeType: input.portraitMimeType,
+        portraitBase64: input.portraitBase64,
+        actorUserId,
+      });
+    }
     await this.auditService.record({
       tenantId,
       actorUserId,
