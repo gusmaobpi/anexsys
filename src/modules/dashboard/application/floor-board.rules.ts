@@ -68,14 +68,16 @@ export function sequenceLineClocks(
 
   const startById = new Map<string, Date>();
   const endById = new Map<string, Date>();
-  let cursor = pickedAt;
+  let cursor: Date | null = pickedAt;
   if (cursor) {
+    let clock: Date = cursor;
     for (const [itemId, at] of orderedFinishes) {
-      startById.set(itemId, cursor);
-      const ended = at.getTime() < cursor.getTime() ? cursor : at;
+      startById.set(itemId, clock);
+      const ended: Date = at.getTime() < clock.getTime() ? clock : at;
       endById.set(itemId, ended);
-      cursor = ended;
+      clock = ended;
     }
+    cursor = clock;
   }
 
   const runningId = cursor ? ordered.find((line) => !endById.has(line.id))?.id ?? null : null;
