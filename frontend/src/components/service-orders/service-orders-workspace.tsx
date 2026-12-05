@@ -2766,7 +2766,7 @@ export function ServiceOrdersWorkspace() {
                             : "A busca de cliente depende da permissão de Clientes."
                       }
                       entityType="customers"
-                      label="Cliente"
+                      label="Informe o nome do Cliente"
                       onChange={(option) => setHeaderForm((current) => ({ ...current, customerId: option?.id ?? "" }))}
                       onCreate={openCreateCustomerFromLookup}
                       onOpen={() => {
