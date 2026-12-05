@@ -817,7 +817,7 @@ export class ServiceOrderService {
   async spawnNextVersion(tenantId: string, sourceServiceOrderId: string, actorUserId: string) {
     const source = await this.getById(sourceServiceOrderId, tenantId);
     if (!source.bagClosed) {
-      throw new DomainValidationError('Feche a sacola antes de abrir a próxima versão.');
+      throw new DomainValidationError('Grave a sacola atual antes de abrir a próxima.');
     }
     const groupId = source.groupId ?? source.id;
     const siblings = await this.serviceOrderRepository.findByGroupId(tenantId, groupId);
@@ -890,14 +890,14 @@ export class ServiceOrderService {
       throw new DomainValidationError('Ordens de serviço canceladas não podem fechar sacola.');
     }
     if (serviceOrder.bagClosed) {
-      throw new DomainValidationError('Esta sacola já está fechada. Use Abrir sacola se precisar corrigir.');
+      throw new DomainValidationError('Esta sacola já foi gravada.');
     }
 
     const items = (await this.serviceOrderItemRepository.findByServiceOrder(serviceOrderId)).filter(
       (item) => item.status !== ServiceOrderItemStatus.CANCELLED && !item.isDeleted,
     );
     if (items.length === 0) {
-      throw new DomainValidationError('Inclua pelo menos uma peça antes de fechar a sacola.');
+      throw new DomainValidationError('Inclua pelo menos uma peça antes de gravar a sacola.');
     }
 
     serviceOrder.bagClosed = true;
@@ -1090,7 +1090,7 @@ export class ServiceOrderService {
     if (serviceOrder.status === ServiceOrderStatus.CANCELLED) {
       throw new DomainValidationError('Ordens de serviço canceladas não podem receber novas peças.');
     }
-    this.assertBagOpen(serviceOrder);
+    this.assertPiecesEditable(serviceOrder);
 
     const openItems = (await this.serviceOrderItemRepository.findByServiceOrder(dto.serviceOrderId)).filter(
       (existing) => existing.status !== ServiceOrderItemStatus.CANCELLED && !existing.isDeleted,
@@ -1190,7 +1190,7 @@ export class ServiceOrderService {
     if (serviceOrder.status === ServiceOrderStatus.CANCELLED) {
       throw new DomainValidationError('Ordens de serviço canceladas não podem ser alteradas.');
     }
-    this.assertBagOpen(serviceOrder);
+    this.assertPiecesEditable(serviceOrder);
 
     const catalog = await this.resolveCatalogFields(tenantId, dto.actorUserId, {
       itemType: dto.itemType?.trim() || item.itemType,
@@ -3105,11 +3105,9 @@ export class ServiceOrderService {
     };
   }
 
-  private assertBagOpen(serviceOrder: ServiceOrderEntity): void {
-    if (serviceOrder.bagClosed) {
-      throw new DomainValidationError(
-        'Esta sacola já está fechada. Use Abrir sacola se precisar corrigir.',
-      );
+  private assertPiecesEditable(serviceOrder: ServiceOrderEntity): void {
+    if (!canReopenBagAfterFloor(serviceOrder.status)) {
+      throw new DomainValidationError('A produção já começou. As peças desta sacola não podem mais ser alteradas.');
     }
   }
 
@@ -3117,7 +3115,7 @@ export class ServiceOrderService {
     serviceOrder: ServiceOrderEntity,
     dto: UpdateServiceOrderDto,
   ): void {
-    if (!serviceOrder.bagClosed) {
+    if (canReopenBagAfterFloor(serviceOrder.status)) {
       return;
     }
 
@@ -3132,16 +3130,14 @@ export class ServiceOrderService {
       .map(([key]) => key)
       .filter((key) => !allowedWhenClosed.has(key));
     if (blocked.length > 0) {
-      throw new DomainValidationError(
-        'Esta sacola já está fechada. Use Abrir sacola se precisar corrigir.',
-      );
+      throw new DomainValidationError('A produção já começou. Esta sacola não pode mais ser alterada.');
     }
   }
 
   private assertItemCount(itemCount: number, maxPiecesPerBag = DEFAULT_MAX_PIECES_PER_BAG) {
     if (itemCount > maxPiecesPerBag) {
       throw new DomainValidationError(
-        `Esta versão da OS aceita no máximo ${maxPiecesPerBag} peças. Feche a sacola para abrir a próxima versão.`,
+        `Esta OS aceita no máximo ${maxPiecesPerBag} peças. Grave e abra a próxima sacola para incluir o que não coube.`,
       );
     }
   }

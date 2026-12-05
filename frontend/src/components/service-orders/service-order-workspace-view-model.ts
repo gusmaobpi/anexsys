@@ -306,7 +306,7 @@ export function validateServiceOrderItemGrid(
     return "Inclua pelo menos uma peça antes de salvar a OS.";
   }
   if (pieces.length > options.maxItems) {
-    return `Esta versão da OS aceita no máximo ${options.maxItems} peças. Feche a sacola para abrir a próxima versão.`;
+    return `Esta OS aceita no máximo ${options.maxItems} peças. Grave e abra a próxima sacola para incluir o que não coube.`;
   }
   for (const row of pieces) {
     if (!row.itemType.trim() || !row.description.trim()) {

@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { describeWorkspaceError, inferFlashTone } from '../../frontend/src/components/ui/workspace-flash';
+import { describeWorkspaceError, inferFlashTone, readWorkspaceFlash } from '../../frontend/src/components/ui/workspace-flash';
+
+test('keeps guidance on the page and blocks only a failed operation', () => {
+  assert.equal(readWorkspaceFlash('Esta sacola já tem 5 peças. Use Gravar e próxima sacola.').blocking, false);
+  assert.equal(inferFlashTone('Esta sacola já tem 5 peças. Use Gravar e próxima sacola.'), 'warning');
+  assert.equal(readWorkspaceFlash(describeWorkspaceError(new Error('falha'), 'A OS não pôde ser gravada.')).blocking, true);
+});
 
 test('marks failures as error flashes and confirmations as ok', () => {
   assert.equal(inferFlashTone("Já existe uma Filial com o código MATRIZ nesta Empresa."), 'error');

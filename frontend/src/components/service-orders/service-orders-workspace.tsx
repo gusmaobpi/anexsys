@@ -69,9 +69,7 @@ import {
   osOpHeaderTerm,
   osReturnKindLabel,
   osWorkPrintHint,
-  previewNextLinkedServiceOrderNo,
   removeServiceOrderItemGridRow,
-  runClosedBagCommit,
   serviceOrderListLoadBinding,
   updateServiceOrderItemGridRow,
   validateServiceOrderItemGrid,
@@ -370,6 +368,7 @@ export function ServiceOrdersWorkspace() {
   const openProof = searchParams.get("openProof") === "1";
   const openPickup = searchParams.get("openPickup") === "1";
   const openApproval = searchParams.get("openApproval") === "1";
+  const focusPiece = searchParams.get("focusPiece") === "1";
   const canRead = hasAnyPermission("service_orders.read");
   const canWrite = hasAnyPermission("service_orders.write");
   const canRelease = hasAnyPermission("service_orders.release");
@@ -412,7 +411,6 @@ export function ServiceOrdersWorkspace() {
   const [itemRows, setItemRows] = useWorkspaceScopedState<ServiceOrderItemGridRow[]>("service-orders.itemRows", [createEmptyServiceOrderItemGridRow(1)]);
   const [maxPiecesPerBag, setMaxPiecesPerBag] = useState(MAX_SERVICE_ORDER_ITEMS);
   const [previewOrderNo, setPreviewOrderNo] = useState("—");
-  const [wantsNextVersion, setWantsNextVersion] = useState(false);
   const [returnPickerOpen, setReturnPickerOpen] = useState(false);
   const [counterPickerOpen, setCounterPickerOpen] = useState(false);
   const [proofPickerOpen, setProofPickerOpen] = useState(false);
@@ -447,17 +445,16 @@ export function ServiceOrdersWorkspace() {
   const isFormWorkspace = workspaceMode === "new" || Boolean(focusServiceOrderId);
   const isListWorkspace = !isFormWorkspace;
   const bagClosed = Boolean(selectedOrder?.bagClosed);
-  const canEditSelectedOrder = canWrite && selectedOrder !== null && selectedOrder.status !== "cancelled" && !bagClosed;
-  const canReopenSelectedBag = Boolean(selectedOrder && canWrite && bagClosed && canReopenBagAfterFloor(selectedOrder.status));
+  const canEditSelectedOrder = canWrite && selectedOrder !== null && canReopenBagAfterFloor(selectedOrder.status);
 
   useEffect(() => {
-    setWantsNextVersion(false);
     setReturnPickerOpen(false);
     setProofPickerOpen(false);
     setPickupPickerOpen(false);
     setPickupPhoto(null);
   }, [selectedOrder?.id, showCreateForm]);
   const visibleItemRows = useMemo(() => getVisibleServiceOrderItemGridRows(itemRows), [itemRows]);
+  const bagIsFull = visibleItemRows.length >= maxPiecesPerBag;
 
   const openRelatedCustomerWorkspace = useCallback(
     (focusSection?: "measurements") => {
@@ -640,16 +637,6 @@ export function ServiceOrdersWorkspace() {
   );
 
   const laborTotal = useMemo(() => calculateServiceOrderLaborTotal(itemRows), [itemRows]);
-  const nextVersionNo = useMemo(
-    () =>
-      selectedOrder?.orderNo
-        ? previewNextLinkedServiceOrderNo(
-            selectedOrder.orderNo,
-            (details?.groupVersions ?? []).map((version) => version.orderNo),
-          )
-        : "",
-    [details?.groupVersions, selectedOrder?.orderNo],
-  );
 
   const openCreateCustomerFromLookup = useCallback(
     (query: string) => {
@@ -1312,6 +1299,37 @@ export function ServiceOrdersWorkspace() {
           openCustomerPreview(row);
         },
       },
+      ...(row.bagClosed && canWrite
+        ? [
+            {
+              id: "next-bag",
+              label: "Próxima sacola",
+              onSelect: () => {
+                void apiJson<ServiceOrderDetail>(`/service-orders/${row.id}/next-version`, { method: "POST" })
+                  .then((next) => {
+                    const params = new URLSearchParams({
+                      focusServiceOrderId: next.serviceOrder.id,
+                      focusPiece: "1",
+                    });
+                    const targetPath = `/service-orders?${params.toString()}`;
+                    if (isMobile) {
+                      navigateWithinWorkspace(targetPath);
+                      return;
+                    }
+                    openWorkspaceInNewTab(targetPath, `OS ${next.serviceOrder.orderNo}`, {
+                      cloneCurrent: false,
+                      subtitle: next.serviceOrder.deliveryType
+                        ? osDeliveryTypeLabel(next.serviceOrder.deliveryType)
+                        : null,
+                    });
+                  })
+                  .catch((error) => {
+                    setMessage(formatWorkspaceMessage(error, "A próxima sacola não pôde ser aberta."));
+                  });
+              },
+            },
+          ]
+        : []),
       ...(canSendToProof(row.status, Boolean(row.bagClosed)) && canWriteProof
         ? [
             {
@@ -1405,14 +1423,18 @@ export function ServiceOrdersWorkspace() {
       },
     ],
     [
+      apiJson,
       canReadProduction,
       canWrite,
       canWriteProduction,
       canWriteProof,
       handleProofAction,
+      isMobile,
+      navigateWithinWorkspace,
       openApprovalPanel,
       openCustomerPreview,
       openPickupPanel,
+      openWorkspaceInNewTab,
       printProductionOrder,
       printServiceOrder,
       resendEmail,
@@ -1554,6 +1576,24 @@ export function ServiceOrdersWorkspace() {
   }, [details, focusServiceOrderId, navigateWithinWorkspace, openApproval]);
 
   useEffect(() => {
+    if (!focusPiece || !focusServiceOrderId || !details || details.serviceOrder.id !== focusServiceOrderId) {
+      return;
+    }
+    const localId = visibleItemRows[0]?.localId;
+    if (!localId) {
+      return;
+    }
+    const frame = window.requestAnimationFrame(() => {
+      const row = document.querySelector<HTMLElement>(`[data-os-item-row="${localId}"]`);
+      const field = row?.querySelector<HTMLInputElement>("input:not([disabled])");
+      field?.focus({ preventScroll: true });
+      scrollFieldIntoOsGrid(field ?? null);
+      navigateWithinWorkspace(`/service-orders?focusServiceOrderId=${encodeURIComponent(focusServiceOrderId)}`);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [details, focusPiece, focusServiceOrderId, navigateWithinWorkspace, visibleItemRows]);
+
+  useEffect(() => {
     if (!details?.pickup?.photoAvailable || !details.serviceOrder.id) {
       setPickupPhoto(null);
       return;
@@ -1648,10 +1688,13 @@ export function ServiceOrdersWorkspace() {
   }, [isMobile, navigateWithinWorkspace, openWorkspaceInNewTab]);
 
   const openServiceOrderWorkspace = useCallback(
-    (order: { id: string; orderNo: string; deliveryType?: string }, extras?: { openProof?: boolean }) => {
+    (order: { id: string; orderNo: string; deliveryType?: string }, extras?: { openProof?: boolean; focusPiece?: boolean }) => {
       const params = new URLSearchParams({ focusServiceOrderId: order.id });
       if (extras?.openProof) {
         params.set("openProof", "1");
+      }
+      if (extras?.focusPiece) {
+        params.set("focusPiece", "1");
       }
       const targetPath = `/service-orders?${params.toString()}`;
       if (isMobile) {
@@ -1712,7 +1755,7 @@ export function ServiceOrdersWorkspace() {
         openServiceOrderWorkspace(next.serviceOrder);
         await loadOrders(selectedOrder.id);
         const term = osReturnKindLabel(next.serviceOrder.returnKind) ?? "retorno";
-        setMessage(`OS ${next.serviceOrder.orderNo} aberta como ${term}. Feche a sacola e salve para imprimir a OP.`);
+        setMessage(`OS ${next.serviceOrder.orderNo} aberta como ${term}. Grave para imprimir a OP.`);
       } catch (error) {
         setMessage(formatWorkspaceMessage(error, "O retorno do cliente não pôde ser aberto."));
       } finally {
@@ -1922,49 +1965,6 @@ export function ServiceOrdersWorkspace() {
     window.dispatchEvent(new CustomEvent(OS_LIST_REFRESH_EVENT));
   }
 
-  async function handleCreate(event: { preventDefault(): void }) {
-    event.preventDefault();
-    setSaving(true);
-    setMessage(null);
-    try {
-      const persisted = await persistCurrentServiceOrder(true);
-      await loadOrders(persisted.id);
-      notifyServiceOrderList();
-      navigateWithinWorkspace(`/service-orders?focusServiceOrderId=${encodeURIComponent(persisted.id)}`);
-      setMessage("OS salva como rascunho. A sacola ainda está aberta e a OP ainda não foi gerada.");
-    } catch (error) {
-      setMessage(
-        formatWorkspaceMessage(
-          error,
-          "A OS não pôde ser salva. Confira o contexto ativo, o cliente e as peças, e tente de novo.",
-        ),
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function handleUpdate(event: { preventDefault(): void }) {
-    event.preventDefault();
-    setSaving(true);
-    setMessage(null);
-    try {
-      const persisted = await persistCurrentServiceOrder(false);
-      await loadOrders(persisted.id);
-      notifyServiceOrderList();
-      setMessage("OS atualizada como rascunho. A sacola ainda está aberta e a OP ainda não foi gerada.");
-    } catch (error) {
-      setMessage(
-        formatWorkspaceMessage(
-          error,
-          "A OS não pôde ser atualizada. Confira o cabeçalho e as peças, e tente de novo.",
-        ),
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
   function closeSavedServiceOrderTab() {
     if (!currentTabId || isMobile) {
       setShowCreateForm(false);
@@ -1991,109 +1991,97 @@ export function ServiceOrdersWorkspace() {
     }, 0);
   }
 
-  async function persistAndCloseBag() {
-    const persisted = await persistCurrentServiceOrder(true);
-    const closed = await apiJson<ServiceOrderDetail>(`/service-orders/${persisted.id}/close-bag`, {
+  async function spawnNextBag(sourceServiceOrderId: string) {
+    return apiJson<ServiceOrderDetail>(`/service-orders/${sourceServiceOrderId}/next-version`, {
       method: "POST",
     });
-    return closed;
   }
 
-  async function openNextVersionInNewTab(sourceServiceOrderId: string) {
-    const next = await apiJson<ServiceOrderDetail>(`/service-orders/${sourceServiceOrderId}/next-version`, {
-      method: "POST",
+  function showNextBag(next: ServiceOrderDetail) {
+    const closingTabId = currentTabId;
+    const order = next.serviceOrder;
+    const params = new URLSearchParams({
+      focusServiceOrderId: order.id,
+      focusPiece: "1",
     });
-    openServiceOrderWorkspace(next.serviceOrder);
-    return next;
-  }
+    const targetPath = `/service-orders?${params.toString()}`;
+    const subtitle = order.deliveryType ? osDeliveryTypeLabel(order.deliveryType) : null;
 
-  async function commitClosedBag(serviceOrder: ServiceOrderRecord, reservedWindow?: Window | null) {
-    const result = await runClosedBagCommit({
-      wantsNextVersion,
-      spawnNext: () => openNextVersionInNewTab(serviceOrder.id),
-      print: () => printProductionOrder(serviceOrder.id, reservedWindow),
+    if (!closingTabId || isMobile) {
+      latestDetailRequestId.current += 1;
+      setShowCreateForm(false);
+      setDetails(next);
+      setHeaderForm(mapDetailsToHeaderForm(next));
+      setItemRows([createEmptyServiceOrderItemGridRow(1)]);
+      setActiveOrderId(order.id);
+      navigateWithinWorkspace(targetPath);
+      return;
+    }
+
+    openWorkspaceInNewTab(targetPath, `OS ${order.orderNo}`, {
+      cloneCurrent: false,
+      reuse: "none",
+      subtitle,
     });
-    if (result.next) {
-      setWantsNextVersion(false);
-    }
-    return {
-      printed: result.printed,
-      nextOrderNo: result.next?.serviceOrder.orderNo ?? null,
-      printError: result.printError,
-    };
+    window.setTimeout(() => {
+      closeWorkspace(closingTabId);
+    }, 0);
   }
 
-  async function handleCloseBag() {
-    if (!canWrite) {
+  async function commitServiceOrder(after: "draft" | "close" | "continue" | "next-bag") {
+    if (!canWrite || (!showCreateForm && !canEditSelectedOrder)) {
       return;
     }
 
+    const creating = showCreateForm;
+    const alreadyReleased = !creating && bagClosed;
+    const shouldPrint = after !== "draft" && !(after === "next-bag" && alreadyReleased);
+    const reservedPrintWindow = shouldPrint ? reservePrintWindow() : null;
     setSaving(true);
     setMessage(null);
     try {
-      const closed = await persistAndCloseBag();
-      setWantsNextVersion(false);
-      await loadOrders(closed.serviceOrder.id);
-      setMessage(
-        "Sacola fechada. Esta versão ficou travada. Se errou, use Abrir sacola. Para imprimir a OP, clique em Gravar. Se ainda houver peças, marque Abrir nova versão e depois Gravar.",
-      );
-    } catch (error) {
-      setMessage(
-        formatWorkspaceMessage(
-          error,
-          "A sacola não pôde ser fechada. Confira as peças, grave de novo e tente fechar outra vez.",
-        ),
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function handleOpenBag() {
-    if (!canReopenSelectedBag || !selectedOrder?.bagClosed) {
-      return;
-    }
-
-    setSaving(true);
-    setMessage(null);
-    try {
-      await apiJson<ServiceOrderDetail>(`/service-orders/${selectedOrder.id}/open-bag`, {
-        method: "POST",
-      });
-      setWantsNextVersion(false);
-      await loadOrders(selectedOrder.id);
-      setMessage("Sacola reaberta. Você pode corrigir as peças ou incluir a que o cliente pediu.");
-    } catch (error) {
-      setMessage(
-        formatWorkspaceMessage(
-          error,
-          "A sacola não pôde ser reaberta. Tente de novo.",
-        ),
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function handleClosedBagSave(after: "close" | "continue") {
-    if (!canWrite || !selectedOrder?.bagClosed) {
-      return;
-    }
-
-    setSaving(true);
-    setMessage(null);
-    const reservedPrintWindow = reservePrintWindow();
-    try {
-      const result = await commitClosedBag(selectedOrder, reservedPrintWindow);
-      await loadOrders(selectedOrder.id);
-      notifyServiceOrderList();
-      if (result.nextOrderNo && result.printError) {
-        reservedPrintWindow?.close();
+      const persisted = await persistCurrentServiceOrder(after === "draft" ? creating : true);
+      if (after === "draft") {
+        await loadOrders(persisted.id);
+        notifyServiceOrderList();
+        if (creating) {
+          navigateWithinWorkspace(`/service-orders?focusServiceOrderId=${encodeURIComponent(persisted.id)}`);
+        }
         setMessage(
-          `A versão ${result.nextOrderNo} abriu em outra aba, já editável. A impressão da OP foi bloqueada pelo navegador. Permita pop-ups e reimprima pelo menu ⋮.`,
+          `OS ${persisted.orderNo} salva como rascunho. Gravar imprime a OP e libera a sacola para a esteira.`,
         );
         return;
       }
+
+      if (!alreadyReleased) {
+        await apiJson<ServiceOrderDetail>(`/service-orders/${persisted.id}/close-bag`, { method: "POST" });
+      }
+
+      const spawned = after === "next-bag" ? await spawnNextBag(persisted.id) : null;
+
+      if (shouldPrint) {
+        try {
+          await printProductionOrder(persisted.id, reservedPrintWindow);
+        } catch (printError) {
+          reservedPrintWindow?.close();
+          notifyServiceOrderList();
+          if (spawned) {
+            showNextBag(spawned);
+            setMessage(
+              `A sacola ${spawned.serviceOrder.orderNo} está na tela, com a linha vazia. A impressão da OP de ${persisted.orderNo} foi bloqueada pelo navegador. Permita pop-ups e reimprima pelo menu ⋮.`,
+            );
+            return;
+          }
+          throw printError;
+        }
+      }
+
+      notifyServiceOrderList();
+      if (spawned) {
+        showNextBag(spawned);
+        return;
+      }
+      await loadOrders(persisted.id);
       if (after === "continue") {
         continueWithNewServiceOrder();
         return;
@@ -2104,9 +2092,30 @@ export function ServiceOrdersWorkspace() {
       setMessage(
         formatWorkspaceMessage(
           error,
-          "A Ordem de Produção não pôde ser impressa. Confira a sacola e tente salvar de novo.",
+          "A OS não pôde ser gravada. Confira o cliente e as peças, e tente de novo.",
         ),
       );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleOpenNextBag() {
+    if (!canWrite || !selectedOrder?.bagClosed) {
+      return;
+    }
+
+    setSaving(true);
+    setMessage(null);
+    try {
+      if (canEditSelectedOrder) {
+        await persistCurrentServiceOrder(true);
+      }
+      const spawned = await spawnNextBag(selectedOrder.id);
+      notifyServiceOrderList();
+      showNextBag(spawned);
+    } catch (error) {
+      setMessage(formatWorkspaceMessage(error, "A próxima sacola não pôde ser aberta."));
     } finally {
       setSaving(false);
     }
@@ -2126,7 +2135,9 @@ export function ServiceOrdersWorkspace() {
   function addPieceRow() {
     if (!canAddServiceOrderItemGridRow(itemRows, maxPiecesPerBag)) {
       setMessage(
-        `Esta versão aceita no máximo ${maxPiecesPerBag} peças. Feche a sacola para abrir a próxima versão.`,
+        bagClosed
+          ? `Esta sacola já tem ${maxPiecesPerBag} peças. Use Próxima sacola para incluir a peça que não coube.`
+          : `Esta sacola já tem ${maxPiecesPerBag} peças. Use Gravar e próxima sacola para incluir a peça que não coube.`,
       );
       return false;
     }
@@ -2640,13 +2651,11 @@ export function ServiceOrdersWorkspace() {
             <div className="workspace-toolbar__copy">
               <h3>{showCreateForm ? "Nova OS" : selectedOrder ? `OS ${selectedOrder.orderNo}` : "Ordem de serviço"}</h3>
               <p>
-                {showCreateForm
-                  ? `Cada linha é uma peça. Cada versão aceita até ${maxPiecesPerBag} peças. Salvar grava rascunho. Fechar sacola só trava.`
-                  : selectedOrder?.bagClosed
-                    ? `Sacola fechada. Esta versão está travada. Se errou, abra a sacola. Gravar imprime a OP, atualiza a grade e fecha esta aba. Gravar e Continuar faz o mesmo e abre uma OS nova.`
-                    : selectedOrder
-                      ? `Cada linha é uma peça. Cada versão aceita até ${maxPiecesPerBag} peças. Salvar alterações grava rascunho. Fechar sacola trava; a OP só sai ao gravar depois.`
-                      : "Abra uma OS na grade ou cadastre uma nova."}
+                {!showCreateForm && !selectedOrder
+                  ? "Abra uma OS na grade ou cadastre uma nova."
+                  : showCreateForm || canEditSelectedOrder
+                    ? `Cada linha é uma peça. Esta sacola aceita até ${maxPiecesPerBag} peças. Gravar imprime a OP e libera para a esteira. A peça que não couber vai para a próxima sacola, com o mesmo cliente.`
+                    : "A produção já começou. As peças desta sacola não podem mais ser alteradas. Próxima sacola abre outra OS do mesmo cliente."}
               </p>
               {!showCreateForm && selectedOrder?.publicToken ? (
                 <p className="table-subtle">
@@ -2803,16 +2812,8 @@ export function ServiceOrdersWorkspace() {
             <form
               className="form-grid"
               onSubmit={(event) => {
-                if (!showCreateForm && bagClosed) {
-                  event.preventDefault();
-                  void handleClosedBagSave("close");
-                  return;
-                }
-                if (showCreateForm) {
-                  void handleCreate(event);
-                  return;
-                }
-                void handleUpdate(event);
+                event.preventDefault();
+                void commitServiceOrder("close");
               }}
             >
               <div className="mini-section">
@@ -3079,8 +3080,7 @@ export function ServiceOrdersWorkspace() {
                   <div className="workspace-toolbar__copy">
                     <h4>Serviços e mão de obra</h4>
                     <p>
-                      Cada linha é uma peça (quantidade 1). A marca é obrigatória; modelo e série são opcionais. Até {maxPiecesPerBag} peças nesta versão. Fechar trava;
-                      Abrir sacola desfaz. Gravar com a sacola fechada imprime a OP.
+                      Cada linha é uma peça (quantidade 1). A marca é obrigatória; modelo e série são opcionais. Até {maxPiecesPerBag} peças nesta sacola.
                     </p>
                   </div>
                 </div>
@@ -3414,41 +3414,10 @@ export function ServiceOrdersWorkspace() {
                   </table>
                 </div>
                 <div className="os-items-footer">
-                  {canMutateItems ? (
-                    <div className="button-row">
-                      <button
-                        className="button"
-                        disabled={saving || visibleItemRows.length === 0}
-                        onClick={() => {
-                          void handleCloseBag();
-                        }}
-                        type="button"
-                      >
-                        Fechar sacola
-                      </button>
-                    </div>
-                  ) : bagClosed && canReopenSelectedBag ? (
-                    <div className="button-row">
-                      <button
-                        className="button"
-                        disabled={saving}
-                        onClick={() => {
-                          void handleOpenBag();
-                        }}
-                        type="button"
-                      >
-                        Abrir sacola
-                      </button>
-                      <button
-                        aria-pressed={wantsNextVersion}
-                        className={wantsNextVersion ? "button" : "button-secondary"}
-                        disabled={saving}
-                        onClick={() => setWantsNextVersion((current) => !current)}
-                        type="button"
-                      >
-                        Abrir nova versão
-                      </button>
-                    </div>
+                  {bagIsFull ? (
+                    <p className="os-rule-banner">
+                      Esta sacola já tem {maxPiecesPerBag} peças. A próxima vai para outra sacola do mesmo cliente.
+                    </p>
                   ) : (
                     <span />
                   )}
@@ -3643,175 +3612,158 @@ export function ServiceOrdersWorkspace() {
                     <WorkspaceFlash message={message} />
                   </div>
                 ) : null}
-                {selectedOrder && bagClosed && wantsNextVersion ? (
+                {bagIsFull && (showCreateForm || selectedOrder) ? (
                   <p className="os-rule-banner os-form-footer__notice">
-                    Ao salvar, será gerada a nova versão <strong>{nextVersionNo}</strong>. Ela abre em outra aba. Esta OS imprime a OP.
+                    Esta sacola está completa. Grave e abra a próxima para a peça que não coube. O cliente, o prazo e as observações já vão preenchidos.
                   </p>
                 ) : null}
                 <div className="button-row">
-                  {showCreateForm ? (
+                  {showCreateForm || canEditSelectedOrder ? (
                     <>
-                      <button className="button" disabled={saving || !canWrite} type="submit">
-                        {saving ? "Salvando…" : "Salvar"}
-                      </button>
-                      <button
-                        className="button"
-                        disabled={saving || !canWrite || visibleItemRows.length === 0}
-                        onClick={() => {
-                          void handleCloseBag();
-                        }}
-                        type="button"
-                      >
-                        Fechar sacola
-                      </button>
-                      <button className="button-secondary" onClick={() => closeServiceOrderWorkspace()} type="button">
-                        Cancelar
-                      </button>
-                    </>
-                  ) : selectedOrder && bagClosed ? (
-                    <>
-                      <button className="button" disabled={saving || !canWrite} type="submit">
+                      <button className="button" disabled={saving || !canWrite || visibleItemRows.length === 0} type="submit">
                         {saving ? "Gravando…" : "Gravar"}
                       </button>
                       <button
                         className="button-secondary"
-                        disabled={saving || !canWrite}
+                        disabled={saving || !canWrite || visibleItemRows.length === 0}
                         onClick={() => {
-                          void handleClosedBagSave("continue");
+                          void commitServiceOrder("continue");
                         }}
                         type="button"
                       >
                         {saving ? "Gravando…" : "Gravar e Continuar"}
                       </button>
-                      {canReopenSelectedBag ? (
-                      <button
-                        className="button"
-                        disabled={saving || !canWrite}
-                        onClick={() => {
-                          void handleOpenBag();
-                        }}
-                        type="button"
-                      >
-                        Abrir sacola
-                      </button>
-                      ) : null}
-                      <button className="button-secondary" onClick={() => closeServiceOrderWorkspace()} type="button">
-                        Cancelar
-                      </button>
-                      {canSendToProof(selectedOrder.status, bagClosed) && canWriteProof ? (
+                      {bagIsFull && (showCreateForm || !bagClosed) ? (
                         <button
                           className="button"
-                          disabled={saving}
+                          disabled={saving || !canWrite}
                           onClick={() => {
-                            void handleProofAction(selectedOrder, "send_to_proof");
+                            void commitServiceOrder("next-bag");
                           }}
                           type="button"
                         >
-                          {proofActionLabel("send_to_proof")}
+                          {saving ? "Gravando…" : "Gravar e próxima sacola"}
                         </button>
                       ) : null}
-                      {canActOnProof(selectedOrder.status) && canWriteProof ? (
+                      {!showCreateForm && bagClosed ? (
                         <button
-                          className="button"
+                          className="button-secondary"
                           disabled={saving}
                           onClick={() => {
-                            void handleProofAction(selectedOrder, "complete_proof");
+                            void handleOpenNextBag();
                           }}
                           type="button"
                         >
-                          {proofActionLabel("complete_proof")}
+                          Próxima sacola
                         </button>
                       ) : null}
-                      {canRecordOsApproval(selectedOrder.status) && canWrite ? (
+                      {showCreateForm || !bagClosed ? (
                         <button
-                          className="button"
-                          disabled={saving}
-                          onClick={() => openApprovalPanel(selectedOrder)}
+                          className="button-secondary"
+                          disabled={saving || !canWrite}
+                          onClick={() => {
+                            void commitServiceOrder("draft");
+                          }}
                           type="button"
                         >
-                          Aprovação
+                          {saving ? "Salvando…" : "Salvar rascunho"}
                         </button>
                       ) : null}
-                      {selectedOrder.status === "ready_for_pickup" && canWrite ? (
-                        <button
-                          className="button"
-                          disabled={saving}
-                          onClick={() => openPickupPanel(selectedOrder)}
-                          type="button"
-                        >
-                          Retirada
-                        </button>
-                      ) : null}
-                      {selectedOrder.status === "ready_for_pickup" && canWrite ? (
-                        <button
-                          className="button"
-                          disabled={saving}
-                          onClick={() => setCounterPickerOpen(true)}
-                          type="button"
-                        >
-                          Refação no balcão
-                        </button>
-                      ) : null}
-                      {selectedOrder.status === "picked_up" && canWrite ? (
-                        <button
-                          className="button"
-                          disabled={saving}
-                          onClick={() => setReturnPickerOpen(true)}
-                          type="button"
-                        >
-                          Cliente voltou
-                        </button>
-                      ) : null}
-                      <RowOverflowMenu items={buildOsRowMenu(selectedOrder)} label={`Opções da OS ${selectedOrder.orderNo}`} />
-                      <OsAnexoButton
-                        disabled={Boolean(anexoViewer?.loading)}
-                        hasAttachments={Boolean(
-                          approvalPhoto || pickupPhoto || details?.approval?.photoAvailable || details?.pickup?.photoAvailable,
-                        )}
-                        onClick={() => {
-                          void openAnexoPanel(selectedOrder);
-                        }}
-                      />
                     </>
-                  ) : selectedOrder ? (
-                    <>
-                      <button className="button" disabled={saving || !canEditSelectedOrder} type="submit">
-                        {saving ? "Salvando…" : "Salvar alterações"}
-                      </button>
-                      <button
-                        className="button"
-                        disabled={saving || !canEditSelectedOrder || visibleItemRows.length === 0}
-                        onClick={() => {
-                          void handleCloseBag();
-                        }}
-                        type="button"
-                      >
-                        Fechar sacola
-                      </button>
-                      <button className="button-secondary" onClick={() => closeServiceOrderWorkspace()} type="button">
-                        Cancelar
-                      </button>
-                      {canRecordOsApproval(selectedOrder.status) && canWrite ? (
-                        <button
-                          className="button"
-                          disabled={saving}
-                          onClick={() => openApprovalPanel(selectedOrder)}
-                          type="button"
-                        >
-                          Aprovação
-                        </button>
-                      ) : null}
-                      <RowOverflowMenu items={buildOsRowMenu(selectedOrder)} label={`Opções da OS ${selectedOrder.orderNo}`} />
-                      <OsAnexoButton
-                        disabled={Boolean(anexoViewer?.loading)}
-                        hasAttachments={Boolean(
-                          approvalPhoto || pickupPhoto || details?.approval?.photoAvailable || details?.pickup?.photoAvailable,
-                        )}
-                        onClick={() => {
-                          void openAnexoPanel(selectedOrder);
-                        }}
-                      />
-                    </>
+                  ) : selectedOrder && bagClosed ? (
+                    <button
+                      className="button"
+                      disabled={saving || !canWrite}
+                      onClick={() => {
+                        void handleOpenNextBag();
+                      }}
+                      type="button"
+                    >
+                      Próxima sacola
+                    </button>
+                  ) : null}
+                  {showCreateForm || selectedOrder ? (
+                    <button className="button-secondary" onClick={() => closeServiceOrderWorkspace()} type="button">
+                      Cancelar
+                    </button>
+                  ) : null}
+                  {selectedOrder && canSendToProof(selectedOrder.status, bagClosed) && canWriteProof ? (
+                    <button
+                      className="button"
+                      disabled={saving}
+                      onClick={() => {
+                        void handleProofAction(selectedOrder, "send_to_proof");
+                      }}
+                      type="button"
+                    >
+                      {proofActionLabel("send_to_proof")}
+                    </button>
+                  ) : null}
+                  {selectedOrder && canActOnProof(selectedOrder.status) && canWriteProof ? (
+                    <button
+                      className="button"
+                      disabled={saving}
+                      onClick={() => {
+                        void handleProofAction(selectedOrder, "complete_proof");
+                      }}
+                      type="button"
+                    >
+                      {proofActionLabel("complete_proof")}
+                    </button>
+                  ) : null}
+                  {selectedOrder && canRecordOsApproval(selectedOrder.status) && canWrite ? (
+                    <button
+                      className="button"
+                      disabled={saving}
+                      onClick={() => openApprovalPanel(selectedOrder)}
+                      type="button"
+                    >
+                      Aprovação
+                    </button>
+                  ) : null}
+                  {selectedOrder?.status === "ready_for_pickup" && canWrite ? (
+                    <button
+                      className="button"
+                      disabled={saving}
+                      onClick={() => openPickupPanel(selectedOrder)}
+                      type="button"
+                    >
+                      Retirada
+                    </button>
+                  ) : null}
+                  {selectedOrder?.status === "ready_for_pickup" && canWrite ? (
+                    <button
+                      className="button"
+                      disabled={saving}
+                      onClick={() => setCounterPickerOpen(true)}
+                      type="button"
+                    >
+                      Refação no balcão
+                    </button>
+                  ) : null}
+                  {selectedOrder?.status === "picked_up" && canWrite ? (
+                    <button
+                      className="button"
+                      disabled={saving}
+                      onClick={() => setReturnPickerOpen(true)}
+                      type="button"
+                    >
+                      Cliente voltou
+                    </button>
+                  ) : null}
+                  {selectedOrder ? (
+                    <RowOverflowMenu items={buildOsRowMenu(selectedOrder)} label={`Opções da OS ${selectedOrder.orderNo}`} />
+                  ) : null}
+                  {selectedOrder ? (
+                    <OsAnexoButton
+                      disabled={Boolean(anexoViewer?.loading)}
+                      hasAttachments={Boolean(
+                        approvalPhoto || pickupPhoto || details?.approval?.photoAvailable || details?.pickup?.photoAvailable,
+                      )}
+                      onClick={() => {
+                        void openAnexoPanel(selectedOrder);
+                      }}
+                    />
                   ) : null}
                 </div>
                 <strong className="os-form-footer__total">{formatOsMoney(Number(selectedOrder?.totalValue ?? laborTotal))}</strong>

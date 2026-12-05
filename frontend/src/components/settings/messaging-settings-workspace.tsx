@@ -83,7 +83,7 @@ export function MessagingSettingsWorkspace() {
         <div className="eyebrow">Configurações</div>
         <h1 className="title">Mensageria</h1>
         <p>
-          Uma configuração por Conta. O e-mail sai direto pela caixa SMTP. Com o token e o remetente de WhatsApp da Zenvia, o aviso sai ao fechar a sacola e de novo quando a OS fica pronta para retirada.
+          Uma configuração por Conta. O e-mail sai direto pela caixa SMTP. Com o token e o remetente de WhatsApp da Zenvia, o aviso sai ao gravar a OS e de novo quando ela fica pronta para retirada.
         </p>
       </article>
 

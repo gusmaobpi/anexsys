@@ -80,7 +80,7 @@ export function OsClientReturnPanel({
       return;
     }
     if (selectedCount > maxPiecesPerBag) {
-      setError(`Esta versão aceita no máximo ${maxPiecesPerBag} peças. Feche a sacola depois e abra a próxima versão.`);
+      setError(`Esta OS aceita no máximo ${maxPiecesPerBag} peças. Grave e abra a próxima sacola para incluir o que não coube.`);
       return;
     }
     if (isCounter && !reason.trim()) {

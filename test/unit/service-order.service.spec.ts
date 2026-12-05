@@ -320,7 +320,7 @@ describe('ServiceOrderService', () => {
         }),
       (error: unknown) => {
         assert.ok(error instanceof DomainValidationError);
-        assert.match(error.message, /Feche a sacola/);
+        assert.match(error.message, /próxima sacola/);
         return true;
       },
     );
@@ -444,13 +444,13 @@ describe('ServiceOrderService', () => {
       () => service.spawnNextVersion('tenant-1', 'so-1', 'user-1'),
       (error: unknown) => {
         assert.ok(error instanceof DomainValidationError);
-        assert.match(error.message, /Feche a sacola/);
+        assert.match(error.message, /Grave a sacola/);
         return true;
       },
     );
   });
 
-  it('closes the bag, locks the version and refuses later piece edits', async () => {
+  it('closes the bag and still allows edits before production starts', async () => {
     const source = {
       id: 'so-1',
       tenantId: 'tenant-1',
@@ -499,33 +499,18 @@ describe('ServiceOrderService', () => {
 
     await assert.rejects(
       () => service.closeBag('tenant-1', 'so-1', 'user-1'),
-      DomainValidationError,
-    );
-    await assert.rejects(
-      () =>
-        service.update('so-1', 'tenant-1', {
-          actorUserId: 'user-1',
-          customerNotes: 'nao pode',
-        }),
       (error: unknown) => {
         assert.ok(error instanceof DomainValidationError);
-        assert.match(error.message, /já está fechada/);
+        assert.match(error.message, /já foi gravada/);
         return true;
       },
     );
-    await assert.rejects(
-      () =>
-        service.addItem({
-          tenantId: 'tenant-1',
-          branchId: 'branch-1',
-          serviceOrderId: 'so-1',
-          actorUserId: 'user-1',
-          itemType: 'Calça',
-          description: 'Bainha',
-          quantity: 1,
-        }),
-      DomainValidationError,
-    );
+    const updated = await service.update('so-1', 'tenant-1', {
+      actorUserId: 'user-1',
+      customerNotes: 'pode corrigir',
+    });
+    assert.equal(updated.customerNotes, 'pode corrigir');
+    assert.equal(updated.bagClosed, true);
 
     const reopened = await service.reopenBag('tenant-1', 'so-1', 'user-1');
     assert.equal(saved[saved.length - 1]?.bagClosed, false);
@@ -611,6 +596,55 @@ describe('ServiceOrderService', () => {
       (error: unknown) => {
         assert.ok(error instanceof DomainValidationError);
         assert.match(error.message, /próximo passo/);
+        return true;
+      },
+    );
+  });
+
+  it('refuses piece edits after production started', async () => {
+    const service = new ServiceOrderService(
+      buildDataSource() as never,
+      {
+        async findById() {
+          return { id: 'so-1', tenantId: 'tenant-1', status: 'in_production', bagClosed: true, branchId: 'branch-1' };
+        },
+      } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+
+    await assert.rejects(
+      () =>
+        service.addItem({
+          tenantId: 'tenant-1',
+          branchId: 'branch-1',
+          serviceOrderId: 'so-1',
+          actorUserId: 'user-1',
+          itemType: 'Calça',
+          description: 'Bainha',
+          quantity: 1,
+        }),
+      (error: unknown) => {
+        assert.ok(error instanceof DomainValidationError);
+        assert.match(error.message, /já começou/);
+        return true;
+      },
+    );
+    await assert.rejects(
+      () =>
+        service.update('so-1', 'tenant-1', {
+          actorUserId: 'user-1',
+          customerNotes: 'nao pode',
+        }),
+      (error: unknown) => {
+        assert.ok(error instanceof DomainValidationError);
+        assert.match(error.message, /já começou/);
         return true;
       },
     );

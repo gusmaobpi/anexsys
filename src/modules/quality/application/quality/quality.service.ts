@@ -457,7 +457,7 @@ export class QualityService {
       throw new EntityNotFoundError('Esta OS ainda não tem Ordem de Produção.');
     }
     if (!details.serviceOrder.bagClosed) {
-      throw new DomainValidationError('Feche a sacola antes de revisar a qualidade.');
+      throw new DomainValidationError('Grave a OS antes de revisar a qualidade.');
     }
 
     const records = await this.qualityRecordRepository.findByProductionOrder(details.productionOrder.id);

@@ -2,13 +2,28 @@
 
 import { useEffect, useState } from "react";
 
-export type FlashTone = "error" | "ok";
+export type FlashTone = "error" | "ok" | "warning";
 export type VisualFlashTone = "error" | "ok" | "warning";
+
+const CRITICAL_MARK = "\u2060";
+
+export function criticalNotice(message: string): string {
+  return message.startsWith(CRITICAL_MARK) ? message : `${CRITICAL_MARK}${message}`;
+}
+
+export function readWorkspaceFlash(message: string): { text: string; blocking: boolean } {
+  if (message.startsWith(CRITICAL_MARK)) {
+    return { text: message.slice(CRITICAL_MARK.length), blocking: true };
+  }
+  return { text: message, blocking: false };
+}
 
 const ERROR_HINTS = [
   "não pôde",
+  "não puderam",
   "não foi",
   "não foram",
+  "grande demais",
   "não é possível",
   "não foi possível",
   "já existe",
@@ -63,6 +78,8 @@ const SUCCESS_HINTS = [
   "desativada.",
   "selecionada automaticamente",
   "já está no contexto",
+  "salva como",
+  "enviada para impressão",
   "successfully",
   "saved.",
   "were persisted",
@@ -74,21 +91,7 @@ const DEV_RESTART_HINT =
 const MISSING_SCHEMA_HINT = /coluna .+ não existe|column .+ does not exist/i;
 
 export function inferFlashTone(message: string): FlashTone {
-  const normalized = message.toLowerCase();
-  if (ERROR_HINTS.some((hint) => normalized.includes(hint))) {
-    return "error";
-  }
-  if (SUCCESS_HINTS.some((hint) => normalized.includes(hint))) {
-    return "ok";
-  }
-  return "error";
-}
-
-export function resolveVisualFlashTone(message: string, explicitTone?: FlashTone): VisualFlashTone {
-  if (explicitTone) {
-    return explicitTone;
-  }
-  const normalized = message.toLowerCase();
+  const normalized = readWorkspaceFlash(message).text.toLowerCase();
   if (ERROR_HINTS.some((hint) => normalized.includes(hint))) {
     return "error";
   }
@@ -98,39 +101,65 @@ export function resolveVisualFlashTone(message: string, explicitTone?: FlashTone
   if (SUCCESS_HINTS.some((hint) => normalized.includes(hint))) {
     return "ok";
   }
-  return "error";
+  return "warning";
+}
+
+export function resolveVisualFlashTone(message: string, explicitTone?: FlashTone): VisualFlashTone {
+  if (explicitTone) {
+    return explicitTone;
+  }
+  return inferFlashTone(message);
 }
 
 export function describeWorkspaceError(error: unknown, fallback: string): string {
   const raw = error instanceof Error ? error.message : "";
   if (/entity too large|PayloadTooLarge/i.test(raw)) {
-    return "A foto ficou grande demais para enviar. O sistema já reduz a imagem; tire outra um pouco mais de perto.";
+    return criticalNotice(
+      "A foto ficou grande demais para enviar. O sistema já reduz a imagem; tire outra um pouco mais de perto.",
+    );
   }
   if (MISSING_SCHEMA_HINT.test(raw)) {
-    return "O banco local está incompleto. No VS Code, no terminal do start:dev, aperte Ctrl+C e rode npm run start:dev de novo.";
+    return criticalNotice(
+      "O banco local está incompleto. No VS Code, no terminal do start:dev, aperte Ctrl+C e rode npm run start:dev de novo.",
+    );
   }
   if (DEV_RESTART_HINT.test(raw)) {
-    return `${fallback.replace(/\.$/, "")}. Pare o processo da porta 3000, rode npm run start:dev outra vez e tente de novo.`;
+    return criticalNotice(
+      `${fallback.replace(/\.$/, "")}. Pare o processo da porta 3000, rode npm run start:dev outra vez e tente de novo.`,
+    );
   }
-  return raw || fallback;
+  return criticalNotice(raw || fallback);
 }
 
-export function WorkspaceFlash({ message, tone }: Readonly<{ message: string; tone?: FlashTone }>) {
-  const visualTone = resolveVisualFlashTone(message, tone);
-  const [dismissedForMessage, setDismissedForMessage] = useState<string | null>(null);
+export function WorkspaceFlash({
+  message,
+  tone,
+  blocking,
+}: Readonly<{ message: string; tone?: FlashTone; blocking?: boolean }>) {
+  const parsed = readWorkspaceFlash(message);
+  const text = parsed.text;
+  const mustStop = blocking ?? parsed.blocking;
+  const visualTone = mustStop ? "error" : resolveVisualFlashTone(text, tone);
+  const [hiddenFor, setHiddenFor] = useState<string | null>(null);
+  const [modalDismissedFor, setModalDismissedFor] = useState<string | null>(null);
 
   useEffect(() => {
-    setDismissedForMessage(null);
-    if (visualTone !== "ok") {
+    setHiddenFor(null);
+    setModalDismissedFor(null);
+    if (visualTone !== "ok" || mustStop) {
       return;
     }
     const timer = window.setTimeout(() => {
-      setDismissedForMessage(message);
+      setHiddenFor(text);
     }, 3000);
     return () => window.clearTimeout(timer);
-  }, [message, visualTone]);
+  }, [mustStop, text, visualTone]);
 
-  const modalOpen = dismissedForMessage !== message;
+  if (hiddenFor === text) {
+    return null;
+  }
+
+  const modalOpen = mustStop && modalDismissedFor !== text;
 
   return (
     <>
@@ -138,57 +167,28 @@ export function WorkspaceFlash({ message, tone }: Readonly<{ message: string; to
         className={`mini-card workspace-flash workspace-flash--${visualTone}`}
         role={visualTone === "error" ? "alert" : "status"}
       >
-        <p>{message}</p>
+        <p>{text}</p>
       </section>
 
       {modalOpen ? (
-        <div
-          className="feedback-modal-overlay"
-          onClick={() => setDismissedForMessage(message)}
-          role="presentation"
-        >
+        <div className="feedback-modal-overlay" role="presentation">
           <div
-            aria-live="polite"
-            className={`feedback-modal-card feedback-modal-card--${visualTone}`}
-            onClick={(event) => event.stopPropagation()}
-            role={visualTone === "error" ? "alertdialog" : "dialog"}
+            aria-live="assertive"
+            className="feedback-modal-card feedback-modal-card--error"
+            role="alertdialog"
           >
             <div className="feedback-modal-card__head">
-              <span className="feedback-modal-card__badge">
-                {visualTone === "ok"
-                  ? "✓ Tudo certo · Gravado com sucesso"
-                  : visualTone === "warning"
-                    ? "⚠ Atenção operacional"
-                    : "✕ Falta alguma informação ou ocorreu um erro"}
-              </span>
-              <button
-                aria-label="Fechar aviso"
-                className="grid-icon-btn"
-                onClick={() => setDismissedForMessage(message)}
-                type="button"
-              >
-                ×
-              </button>
+              <span className="feedback-modal-card__badge">✕ Não foi possível continuar</span>
             </div>
 
             <div className="feedback-modal-card__body">
-              <p>{message}</p>
+              <p>{text}</p>
             </div>
 
             <div className="feedback-modal-card__foot">
-              <span>
-                {visualTone === "ok"
-                  ? "Esta confirmação fecha sozinha em 3 segundos."
-                  : visualTone === "warning"
-                    ? "Aviso amigável do sistema — você pode continuar operando."
-                    : "Revise os campos destacados em vermelho ou o motivo acima."}
-              </span>
-              <button
-                className={visualTone === "error" ? "button" : "button-secondary"}
-                onClick={() => setDismissedForMessage(message)}
-                type="button"
-              >
-                {visualTone === "ok" ? "OK" : "Entendi"}
+              <span>Corrija o que falta e tente de novo. O motivo continua visível no formulário.</span>
+              <button className="button" onClick={() => setModalDismissedFor(text)} type="button">
+                Corrigir
               </button>
             </div>
           </div>

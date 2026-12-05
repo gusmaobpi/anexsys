@@ -395,7 +395,7 @@ export function FloorGradeWorkspace() {
       const instruction = purpose === "production" ? "Leia para informar seu nome" : "Leia para revisar";
       const popup = window.open("", "_blank", "width=900,height=1100");
       if (!popup) {
-        setFlash({ message: "O navegador bloqueou a impressão.", tone: "error" });
+        setFlash({ message: "O navegador bloqueou a impressão. Permita pop-ups e tente de novo.", tone: "warning" });
         return;
       }
       popup.document.write(`<!doctype html><html><head><title>${title}</title>
