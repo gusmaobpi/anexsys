@@ -38,6 +38,9 @@ export class TenantProvisioningService {
     displayName: string;
     cnpj?: string | null;
     actorUserId: string;
+    maxPiecesPerBag?: number;
+    showItemModel?: boolean;
+    showItemSerial?: boolean;
   }) {
     return TenantContext.run({ tenantId: null, bypass: true }, async () => {
       const tenant = await this.tenantService.create({
@@ -45,6 +48,9 @@ export class TenantProvisioningService {
         legalName: input.legalName,
         displayName: input.displayName,
         actorUserId: input.actorUserId,
+        maxPiecesPerBag: input.maxPiecesPerBag,
+        showItemModel: input.showItemModel,
+        showItemSerial: input.showItemSerial,
       });
       const company = await this.companyService.create({
         tenantId: tenant.id,

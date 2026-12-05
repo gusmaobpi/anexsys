@@ -12,6 +12,9 @@ export type CompanyRecord = {
   grade2Minutes: number;
   grade3Minutes: number;
   grade4Minutes: number;
+  maxPiecesPerBag: number;
+  showItemModel: boolean;
+  showItemSerial: boolean;
 };
 
 export type CompanyApiRecord = Partial<CompanyRecord> & {
@@ -43,6 +46,9 @@ export function normalizeCompanyRecord(
     grade2Minutes: record.grade2Minutes ?? 60,
     grade3Minutes: record.grade3Minutes ?? 90,
     grade4Minutes: record.grade4Minutes ?? 180,
+    maxPiecesPerBag: record.maxPiecesPerBag ?? 5,
+    showItemModel: record.showItemModel ?? false,
+    showItemSerial: record.showItemSerial ?? false,
   };
 }
 

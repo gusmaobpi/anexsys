@@ -404,6 +404,8 @@ export function ServiceOrdersWorkspace() {
   );
   const [itemRows, setItemRows] = useWorkspaceScopedState<ServiceOrderItemGridRow[]>("service-orders.itemRows", [createEmptyServiceOrderItemGridRow(1)]);
   const [maxPiecesPerBag, setMaxPiecesPerBag] = useState(MAX_SERVICE_ORDER_ITEMS);
+  const [showItemModel, setShowItemModel] = useState(false);
+  const [showItemSerial, setShowItemSerial] = useState(false);
   const [previewOrderNo, setPreviewOrderNo] = useState("—");
   const [returnPickerOpen, setReturnPickerOpen] = useState(false);
   const [counterPickerOpen, setCounterPickerOpen] = useState(false);
@@ -831,10 +833,14 @@ export function ServiceOrdersWorkspace() {
       return;
     }
     try {
-      const settings = await apiJson<{ maxPiecesPerBag: number }>("/service-orders/settings");
+      const settings = await apiJson<{ maxPiecesPerBag: number; showItemModel?: boolean; showItemSerial?: boolean }>(
+        "/service-orders/settings",
+      );
       if (settings.maxPiecesPerBag > 0) {
         setMaxPiecesPerBag(settings.maxPiecesPerBag);
       }
+      setShowItemModel(settings.showItemModel === true);
+      setShowItemSerial(settings.showItemSerial === true);
     } catch {
       /* o padrão da Conta continua valendo na grade */
     }
@@ -2971,7 +2977,15 @@ export function ServiceOrdersWorkspace() {
                   <div className="workspace-toolbar__copy">
                     <h4>Serviços e mão de obra</h4>
                     <p>
-                      Cada linha é uma peça (quantidade 1). A marca é obrigatória; modelo e série são opcionais. Até {maxPiecesPerBag} peças nesta sacola.
+                      Cada linha é uma peça (quantidade 1). A marca é obrigatória
+                      {showItemModel && showItemSerial
+                        ? "; modelo e série são opcionais"
+                        : showItemModel
+                          ? "; modelo é opcional"
+                          : showItemSerial
+                            ? "; série é opcional"
+                            : ""}
+                      . Até {maxPiecesPerBag} peças nesta sacola.
                     </p>
                   </div>
                 </div>
@@ -2985,8 +2999,8 @@ export function ServiceOrdersWorkspace() {
                         <th>Serviço</th>
                         <th>Detalhar o serviço</th>
                         <th>Marca</th>
-                        <th>Modelo</th>
-                        <th>Série</th>
+                        {showItemModel ? <th>Modelo</th> : null}
+                        {showItemSerial ? <th>Série</th> : null}
                         <th title="Tempo previsto do combo produto + serviço">Tempo (min)</th>
                         <th>Valor</th>
                         <th>Desconto</th>
@@ -3150,32 +3164,36 @@ export function ServiceOrdersWorkspace() {
                                 }
                               />
                             </td>
-                            <td>
-                              <input
-                                className="os-item-input"
-                                disabled={!editable}
-                                placeholder="Modelo"
-                                value={row.model}
-                                onChange={(event) =>
-                                  setItemRows((current) =>
-                                    updateServiceOrderItemGridRow(current, row.localId, { model: event.target.value }),
-                                  )
-                                }
-                              />
-                            </td>
-                            <td>
-                              <input
-                                className="os-item-input"
-                                disabled={!editable}
-                                placeholder="Série"
-                                value={row.serialNo}
-                                onChange={(event) =>
-                                  setItemRows((current) =>
-                                    updateServiceOrderItemGridRow(current, row.localId, { serialNo: event.target.value }),
-                                  )
-                                }
-                              />
-                            </td>
+                            {showItemModel ? (
+                              <td>
+                                <input
+                                  className="os-item-input"
+                                  disabled={!editable}
+                                  placeholder="Modelo"
+                                  value={row.model}
+                                  onChange={(event) =>
+                                    setItemRows((current) =>
+                                      updateServiceOrderItemGridRow(current, row.localId, { model: event.target.value }),
+                                    )
+                                  }
+                                />
+                              </td>
+                            ) : null}
+                            {showItemSerial ? (
+                              <td>
+                                <input
+                                  className="os-item-input"
+                                  disabled={!editable}
+                                  placeholder="Série"
+                                  value={row.serialNo}
+                                  onChange={(event) =>
+                                    setItemRows((current) =>
+                                      updateServiceOrderItemGridRow(current, row.localId, { serialNo: event.target.value }),
+                                    )
+                                  }
+                                />
+                              </td>
+                            ) : null}
                             <td>
                               <input
                                 className="os-item-input os-item-input--minutes"
@@ -3281,7 +3299,7 @@ export function ServiceOrdersWorkspace() {
                       })}
                       {visibleItemRows.length === 0 ? (
                         <tr>
-                          <td colSpan={13}>
+                          <td colSpan={11 + Number(showItemModel) + Number(showItemSerial)}>
                             <div className="empty-state">
                               Nenhuma peça na grade.
                               {canMutateItems ? (

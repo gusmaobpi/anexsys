@@ -42,6 +42,8 @@ describe('TenantService', () => {
     assert.equal(tenant.warrantyExecutionPeriodDays, 90);
     assert.equal(tenant.blockDeliveryWithOutstandingBalance, true);
     assert.equal(tenant.maxPiecesPerBag, 5);
+    assert.equal(tenant.showItemModel, false);
+    assert.equal(tenant.showItemSerial, false);
     assert.equal(tenant.machineWaitMinutes, 3);
     assert.equal(tenant.delayAlertLeadHours, 2);
     assert.equal(tenant.grade1Minutes, 30);

@@ -83,6 +83,21 @@ class CreateTenantBody {
   @Max(1440)
   grade4Minutes?: number;
 
+  @Type(() => Number)
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(20)
+  maxPiecesPerBag?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  showItemModel?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  showItemSerial?: boolean;
+
   @IsOptional()
   @IsString()
   @Length(14, 18)
@@ -153,6 +168,21 @@ class UpdateTenantBody {
   @Min(1)
   @Max(1440)
   grade4Minutes?: number;
+
+  @Type(() => Number)
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(20)
+  maxPiecesPerBag?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  showItemModel?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  showItemSerial?: boolean;
 }
 
 @Controller('tenants')
@@ -194,6 +224,9 @@ export class TenantsController {
       displayName: body.displayName,
       cnpj: body.cnpj,
       actorUserId,
+      maxPiecesPerBag: body.maxPiecesPerBag,
+      showItemModel: body.showItemModel,
+      showItemSerial: body.showItemSerial,
     });
     return provisioned.tenant;
   }

@@ -30,6 +30,14 @@ describe('company list response normalization', () => {
       warrantyAdjustmentPeriodDays: 5,
       warrantyExecutionPeriodDays: 9,
       blockDeliveryWithOutstandingBalance: true,
+      delayAlertLeadHours: 2,
+      grade1Minutes: 30,
+      grade2Minutes: 60,
+      grade3Minutes: 90,
+      grade4Minutes: 180,
+      maxPiecesPerBag: 5,
+      showItemModel: false,
+      showItemSerial: false,
     });
   });
 
@@ -50,8 +58,16 @@ describe('company list response normalization', () => {
       displayName: 'ANEXSYS DEV',
       status: 'active',
       warrantyAdjustmentPeriodDays: 7,
-      warrantyExecutionPeriodDays: 7,
-      blockDeliveryWithOutstandingBalance: false,
+      warrantyExecutionPeriodDays: 90,
+      blockDeliveryWithOutstandingBalance: true,
+      delayAlertLeadHours: 2,
+      grade1Minutes: 30,
+      grade2Minutes: 60,
+      grade3Minutes: 90,
+      grade4Minutes: 180,
+      maxPiecesPerBag: 5,
+      showItemModel: false,
+      showItemSerial: false,
     });
   });
 
@@ -65,8 +81,16 @@ describe('company list response normalization', () => {
       displayName: 'TENANT-2',
       status: 'active',
       warrantyAdjustmentPeriodDays: 7,
-      warrantyExecutionPeriodDays: 7,
-      blockDeliveryWithOutstandingBalance: false,
+      warrantyExecutionPeriodDays: 90,
+      blockDeliveryWithOutstandingBalance: true,
+      delayAlertLeadHours: 2,
+      grade1Minutes: 30,
+      grade2Minutes: 60,
+      grade3Minutes: 90,
+      grade4Minutes: 180,
+      maxPiecesPerBag: 5,
+      showItemModel: false,
+      showItemSerial: false,
     });
   });
 

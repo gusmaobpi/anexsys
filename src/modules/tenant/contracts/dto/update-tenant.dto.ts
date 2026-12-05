@@ -66,6 +66,21 @@ export class UpdateTenantDto {
   @Max(1440)
   grade4Minutes?: number;
 
+  @Type(() => Number)
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(20)
+  maxPiecesPerBag?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  showItemModel?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  showItemSerial?: boolean;
+
   @IsUUID()
   actorUserId!: string;
 }

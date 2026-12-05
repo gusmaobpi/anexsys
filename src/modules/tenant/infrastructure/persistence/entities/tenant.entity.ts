@@ -50,6 +50,12 @@ export class TenantEntity extends SoftDeletableBusinessEntity {
   @Column({ name: 'max_pieces_per_bag', type: 'integer', default: 5 })
   maxPiecesPerBag!: number;
 
+  @Column({ name: 'show_item_model', type: 'boolean', default: false })
+  showItemModel!: boolean;
+
+  @Column({ name: 'show_item_serial', type: 'boolean', default: false })
+  showItemSerial!: boolean;
+
   @OneToMany(() => BranchEntity, (branch) => branch.tenant)
   branches?: BranchEntity[];
 }

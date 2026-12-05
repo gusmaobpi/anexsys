@@ -805,7 +805,11 @@ export class ServiceOrderService {
 
   async getBagSettings(tenantId: string) {
     const tenant = await this.tenantService.getById(tenantId);
-    return { maxPiecesPerBag: tenant.maxPiecesPerBag ?? DEFAULT_MAX_PIECES_PER_BAG };
+    return {
+      maxPiecesPerBag: tenant.maxPiecesPerBag ?? DEFAULT_MAX_PIECES_PER_BAG,
+      showItemModel: tenant.showItemModel ?? false,
+      showItemSerial: tenant.showItemSerial ?? false,
+    };
   }
 
   async previewNextOrderNo(tenantId: string) {

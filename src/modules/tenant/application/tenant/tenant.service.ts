@@ -45,7 +45,9 @@ export class TenantService {
         grade2Minutes: dto.grade2Minutes === undefined ? 60 : this.requireGradeMinutes(dto.grade2Minutes, 'Grau 2'),
         grade3Minutes: dto.grade3Minutes === undefined ? 90 : this.requireGradeMinutes(dto.grade3Minutes, 'Grau 3'),
         grade4Minutes: dto.grade4Minutes === undefined ? 180 : this.requireGradeMinutes(dto.grade4Minutes, 'Grau 4'),
-        maxPiecesPerBag: 5,
+        maxPiecesPerBag: dto.maxPiecesPerBag === undefined ? 5 : this.requireMaxPieces(dto.maxPiecesPerBag),
+        showItemModel: dto.showItemModel ?? false,
+        showItemSerial: dto.showItemSerial ?? false,
         isDeleted: false,
         deletedAt: null,
         deletedBy: null,
@@ -113,6 +115,9 @@ export class TenantService {
     if (dto.grade2Minutes !== undefined) tenant.grade2Minutes = this.requireGradeMinutes(dto.grade2Minutes, 'Grau 2');
     if (dto.grade3Minutes !== undefined) tenant.grade3Minutes = this.requireGradeMinutes(dto.grade3Minutes, 'Grau 3');
     if (dto.grade4Minutes !== undefined) tenant.grade4Minutes = this.requireGradeMinutes(dto.grade4Minutes, 'Grau 4');
+    if (dto.maxPiecesPerBag !== undefined) tenant.maxPiecesPerBag = this.requireMaxPieces(dto.maxPiecesPerBag);
+    if (dto.showItemModel !== undefined) tenant.showItemModel = dto.showItemModel;
+    if (dto.showItemSerial !== undefined) tenant.showItemSerial = dto.showItemSerial;
     tenant.updatedBy = dto.actorUserId;
 
     const saved = await this.tenantRepository.save(tenant);
@@ -132,6 +137,9 @@ export class TenantService {
         grade2Minutes: saved.grade2Minutes,
         grade3Minutes: saved.grade3Minutes,
         grade4Minutes: saved.grade4Minutes,
+        maxPiecesPerBag: saved.maxPiecesPerBag,
+        showItemModel: saved.showItemModel,
+        showItemSerial: saved.showItemSerial,
       },
       previousValues,
       newValues: this.buildAuditSnapshot(saved),
@@ -185,6 +193,13 @@ export class TenantService {
     return value;
   }
 
+  private requireMaxPieces(value: number) {
+    if (!Number.isInteger(value) || value < 1 || value > 20) {
+      throw new DomainValidationError('A sacola aceita de 1 a 20 peças.');
+    }
+    return value;
+  }
+
   private requireGradeMinutes(value: number, label: string) {
     if (!Number.isInteger(value) || value < 1 || value > 1440) {
       throw new DomainValidationError(`${label} fica entre 1 e 1440 minutos.`);
@@ -208,6 +223,8 @@ export class TenantService {
       grade3Minutes: tenant.grade3Minutes,
       grade4Minutes: tenant.grade4Minutes,
       maxPiecesPerBag: tenant.maxPiecesPerBag,
+      showItemModel: tenant.showItemModel,
+      showItemSerial: tenant.showItemSerial,
     };
   }
 }

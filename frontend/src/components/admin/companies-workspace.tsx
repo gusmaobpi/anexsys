@@ -33,6 +33,9 @@ type CompanyForm = {
   grade2Minutes: string;
   grade3Minutes: string;
   grade4Minutes: string;
+  maxPiecesPerBag: string;
+  showItemModel: boolean;
+  showItemSerial: boolean;
 };
 
 const emptyForm = (): CompanyForm => ({
@@ -47,6 +50,9 @@ const emptyForm = (): CompanyForm => ({
   grade2Minutes: "60",
   grade3Minutes: "90",
   grade4Minutes: "180",
+  maxPiecesPerBag: "5",
+  showItemModel: false,
+  showItemSerial: false,
 });
 
 function mapCompanyToForm(company: CompanyRecord): CompanyForm {
@@ -62,6 +68,9 @@ function mapCompanyToForm(company: CompanyRecord): CompanyForm {
     grade2Minutes: String(company.grade2Minutes ?? 60),
     grade3Minutes: String(company.grade3Minutes ?? 90),
     grade4Minutes: String(company.grade4Minutes ?? 180),
+    maxPiecesPerBag: String(company.maxPiecesPerBag ?? 5),
+    showItemModel: company.showItemModel ?? false,
+    showItemSerial: company.showItemSerial ?? false,
   };
 }
 
@@ -279,6 +288,9 @@ export function CompaniesWorkspace() {
           grade2Minutes: Number(form.grade2Minutes || 60),
           grade3Minutes: Number(form.grade3Minutes || 90),
           grade4Minutes: Number(form.grade4Minutes || 180),
+          maxPiecesPerBag: Number(form.maxPiecesPerBag || 5),
+          showItemModel: form.showItemModel,
+          showItemSerial: form.showItemSerial,
         }),
       });
       const created = normalizeCompanyRecord(createdResponse, companies.length);
@@ -316,6 +328,9 @@ export function CompaniesWorkspace() {
           grade2Minutes: Number(form.grade2Minutes || 60),
           grade3Minutes: Number(form.grade3Minutes || 90),
           grade4Minutes: Number(form.grade4Minutes || 180),
+          maxPiecesPerBag: Number(form.maxPiecesPerBag || 5),
+          showItemModel: form.showItemModel,
+          showItemSerial: form.showItemSerial,
         }),
       });
       const updated = normalizeCompanyRecord(updatedResponse, 0, { fallbackId: activeCompany.id });
@@ -687,6 +702,31 @@ function CompanyFormFields({
           type="checkbox"
         />
       </label>
+      <label className="field">
+        <span>Peças por sacola</span>
+        <input
+          inputMode="numeric"
+          value={form.maxPiecesPerBag ?? "5"}
+          onChange={(event) => setForm((current) => ({ ...current, maxPiecesPerBag: event.target.value.replace(/\D/g, "") }))}
+        />
+      </label>
+      <label className="field field--checkbox">
+        <span>Mostrar modelo na OS</span>
+        <input
+          checked={form.showItemModel === true}
+          onChange={(event) => setForm((current) => ({ ...current, showItemModel: event.target.checked }))}
+          type="checkbox"
+        />
+      </label>
+      <label className="field field--checkbox">
+        <span>Mostrar série na OS</span>
+        <input
+          checked={form.showItemSerial === true}
+          onChange={(event) => setForm((current) => ({ ...current, showItemSerial: event.target.checked }))}
+          type="checkbox"
+        />
+      </label>
+      <p className="field__hint">A sacola aceita de 1 a 20 peças. Modelo e série ficam fora da linha da OS enquanto estas opções estiverem desmarcadas.</p>
       <label className="field">
         <span>Alerta de atraso (horas antes do prazo)</span>
         <input
