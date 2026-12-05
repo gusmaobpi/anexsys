@@ -2587,7 +2587,7 @@ export function ServiceOrdersWorkspace() {
                 {!showCreateForm && !selectedOrder
                   ? "Abra uma OS na grade ou cadastre uma nova."
                   : showCreateForm || canEditSelectedOrder
-                    ? `Cada linha é uma peça. Esta sacola aceita até ${maxPiecesPerBag} peças. Gravar imprime a OP e libera para a esteira. A peça que não couber vai para a próxima sacola, com o mesmo cliente.`
+                    ? `Cada linha é uma peça. Esta sacola aceita até ${maxPiecesPerBag} peças. Gravar e próxima sacola abre outra OS do mesmo cliente antes de completar esse limite.`
                     : "A produção já começou. As peças desta sacola não podem mais ser alteradas. Próxima sacola abre outra OS do mesmo cliente."}
               </p>
               {!showCreateForm && selectedOrder?.publicToken ? (
@@ -3542,10 +3542,10 @@ export function ServiceOrdersWorkspace() {
                       >
                         {saving ? "Gravando…" : "Gravar e Continuar"}
                       </button>
-                      {bagIsFull && (showCreateForm || !bagClosed) ? (
+                      {showCreateForm || !bagClosed ? (
                         <button
                           className="button"
-                          disabled={saving || !canWrite}
+                          disabled={saving || !canWrite || visibleItemRows.length === 0}
                           onClick={() => {
                             void commitServiceOrder("next-bag");
                           }}
