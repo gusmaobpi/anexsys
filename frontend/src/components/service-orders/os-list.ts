@@ -255,13 +255,12 @@ export function summarizeOsByStatus(orders: OsListRecord[], activeFilters: Recor
 }
 
 export function buildOsExcelCsv(orders: OsListRecord[]) {
-  const header = ["Número", "Cliente", "Entrega", "Tipo", "Prioridade", "Status", "Peças", "Pagamento", "Valor"];
+  const header = ["Número", "Cliente", "Entrega", "Tipo", "Status", "Peças", "Pagamento", "Valor"];
   const rows = orders.map((order) => [
     order.orderNo,
     order.customerName ?? "",
     order.promisedDeliveryDate,
     osDeliveryTypeLabel(order.deliveryType),
-    order.operationalPriority ?? "",
     osStatusLabel(order.status),
     String(order.piecesCount ?? 0),
     order.paymentStatus === "paid" ? "Pago" : "Em aberto",

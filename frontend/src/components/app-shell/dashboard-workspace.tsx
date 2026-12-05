@@ -198,7 +198,7 @@ export function DashboardWorkspace() {
                 ))}
               </ul>
               <p className="field__hint" style={{ marginTop: 10 }}>
-                Estes minutos vêm da Conta e estimam a carga da esteira pelo grau da OS.
+                Estes minutos vêm da Conta e estimam a carga da esteira pelo maior grau dos serviços da OS.
               </p>
             </article>
           </section>

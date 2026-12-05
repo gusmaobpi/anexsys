@@ -156,7 +156,6 @@ function serviceOrderColumns(statusLabel: string): MigrationColumn[] {
     col("Tipo de entrega", "Sim", "Normal", "Normal, Expresso ou Urgente."),
     col("Data prevista", "Sim", "2026-10-08", "AAAA-MM-DD."),
     col("Hora prevista", "Não", "18:00", "HH:MM. Vazio deixa sem hora."),
-    col("Grau de dificuldade", "Não", "2", "1, 2, 3 ou 4. Vazio usa o maior grau dos serviços da ordem."),
     col("Aprovação", "Sim", approval, "Pendente, Concordou no balcão, Assinado no papel ou Produção liberada."),
     col("Situação do pagamento", "Sim", pickedUp ? "Pago" : "Saldo em aberto", "Pago ou Saldo em aberto."),
     col("Valor recebido", "Não", pickedUp ? "160,00" : "0,00", "Soma já recebida desta ordem, com vírgula."),

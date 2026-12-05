@@ -202,13 +202,11 @@ type CreateServiceOrderResponse = {
 type ServiceOrderHeaderForm = {
   customerId: string;
   deliveryType: "Standard" | "Priority" | "Express";
-  operationalPriority: string;
   promisedDeliveryDate: string;
   promisedDeliveryTime: string;
   attendantId: string;
   commercialNotes: string;
   customerNotes: string;
-  difficultyGrade: string;
 };
 
 function padDatePart(value: number) {
@@ -265,13 +263,11 @@ function createEmptyHeaderForm(attendantId = ""): ServiceOrderHeaderForm {
   return {
     customerId: "",
     deliveryType: "Standard",
-    operationalPriority: "",
     promisedDeliveryDate: "",
     promisedDeliveryTime: nowTimeInput(),
     attendantId,
     commercialNotes: "",
     customerNotes: DEFAULT_CUSTOMER_NOTE,
-    difficultyGrade: "",
   };
 }
 
@@ -279,13 +275,11 @@ function mapDetailsToHeaderForm(details: ServiceOrderDetail): ServiceOrderHeader
   return {
     customerId: details.serviceOrder.customerId,
     deliveryType: details.serviceOrder.deliveryType,
-    operationalPriority: details.serviceOrder.operationalPriority ?? "",
     promisedDeliveryDate: toDateInput(details.serviceOrder.promisedDeliveryDate),
     promisedDeliveryTime: toTimeInput(details.serviceOrder.promisedDeliveryTime, details.serviceOrder.openedAt),
     attendantId: details.serviceOrder.commercialResponsibleActorId ?? details.commercialResponsible?.id ?? "",
     commercialNotes: details.serviceOrder.commercialNotes ?? "",
     customerNotes: details.serviceOrder.customerNotes ?? "",
-    difficultyGrade: details.serviceOrder.difficultyGrade ? String(details.serviceOrder.difficultyGrade) : "",
   };
 }
 
@@ -1066,68 +1060,6 @@ export function ServiceOrdersWorkspace() {
     }
   }, [selectedOrder?.publicToken]);
 
-  const handleRecalculateDelivery = useCallback(async () => {
-    if (!canWrite) {
-      return;
-    }
-    setSaving(true);
-    setMessage(null);
-    try {
-      if (showCreateForm) {
-        if (!session?.activeBranchId) {
-          throw new Error("Selecione a Filial para recalcular o prazo.");
-        }
-        const params = new URLSearchParams({
-          branchId: session.activeBranchId,
-          deliveryType: headerForm.deliveryType,
-          itemCount: String(visibleItemRows.length || 1),
-        });
-        const suggestion = await apiJson<{ promisedDeliveryDate: string; promisedDeliveryTime: string }>(
-          `/service-orders/delivery-preview?${params.toString()}`,
-        );
-        setHeaderForm((current) => ({
-          ...current,
-          promisedDeliveryDate: suggestion.promisedDeliveryDate,
-          promisedDeliveryTime: toTimeInput(suggestion.promisedDeliveryTime),
-        }));
-        setMessage(
-          `Previsão sugerida: ${formatDate(suggestion.promisedDeliveryDate)} ${toTimeInput(suggestion.promisedDeliveryTime)}. Você pode ajustar.`,
-        );
-        return;
-      }
-      if (!selectedOrder) {
-        return;
-      }
-      const saved = await apiJson<{ orderNo: string; promisedDeliveryDate: string; promisedDeliveryTime?: string | null }>(
-        `/service-orders/${selectedOrder.id}/delivery-date/recalculate`,
-        { method: "POST" },
-      );
-      setHeaderForm((current) => ({
-        ...current,
-        promisedDeliveryDate: toDateInput(saved.promisedDeliveryDate),
-        promisedDeliveryTime: toTimeInput(saved.promisedDeliveryTime),
-      }));
-      await loadOrders(isListWorkspace ? undefined : selectedOrder.id);
-      setMessage(
-        `Previsão da OS ${saved.orderNo} recalculada para ${formatDate(saved.promisedDeliveryDate)} ${toTimeInput(saved.promisedDeliveryTime)}. Você pode ajustar.`,
-      );
-    } catch (error) {
-      setMessage(formatWorkspaceMessage(error, "O prazo não pôde ser recalculado."));
-    } finally {
-      setSaving(false);
-    }
-  }, [
-    apiJson,
-    canWrite,
-    headerForm.deliveryType,
-    isListWorkspace,
-    loadOrders,
-    selectedOrder,
-    session?.activeBranchId,
-    showCreateForm,
-    visibleItemRows.length,
-  ]);
-
   const handleCompletePickup = useCallback(
     async (input: {
       method: "paper" | "attendant";
@@ -1882,10 +1814,8 @@ export function ServiceOrdersWorkspace() {
           promisedDeliveryDate: headerForm.promisedDeliveryDate || undefined,
           promisedDeliveryTime: toTimeInput(headerForm.promisedDeliveryTime) || undefined,
           commercialResponsibleActorId: headerForm.attendantId || session?.user?.id || undefined,
-          operationalPriority: headerForm.operationalPriority || undefined,
           commercialNotes: headerForm.commercialNotes || undefined,
           customerNotes: headerForm.customerNotes || undefined,
-          difficultyGrade: headerForm.difficultyGrade ? Number(headerForm.difficultyGrade) : null,
           items: buildCreateServiceOrderItemsPayload(itemRows),
         }),
       });
@@ -1915,10 +1845,8 @@ export function ServiceOrdersWorkspace() {
         promisedDeliveryDate: headerForm.promisedDeliveryDate || undefined,
         promisedDeliveryTime: toTimeInput(headerForm.promisedDeliveryTime) || undefined,
         commercialResponsibleActorId: headerForm.attendantId || undefined,
-        operationalPriority: headerForm.operationalPriority || undefined,
         commercialNotes: headerForm.commercialNotes || null,
         customerNotes: headerForm.customerNotes || null,
-        difficultyGrade: headerForm.difficultyGrade ? Number(headerForm.difficultyGrade) : null,
       }),
     });
 
@@ -2216,7 +2144,6 @@ export function ServiceOrdersWorkspace() {
                   <strong>{row.orderNo}</strong>
                   <div className="table-subtle">
                     {osDeliveryTypeLabel(row.deliveryType)}
-                    {row.operationalPriority ? ` · ${row.operationalPriority}` : ""}
                   </div>
                 </>
               ),
@@ -2992,42 +2919,6 @@ export function ServiceOrdersWorkspace() {
                           }
                         />
                       </label>
-                      <label className="field">
-                        <span>Grau</span>
-                        <select
-                          disabled={saving || (!showCreateForm && !canEditSelectedOrder)}
-                          value={headerForm.difficultyGrade}
-                          onChange={(event) => setHeaderForm((current) => ({ ...current, difficultyGrade: event.target.value }))}
-                        >
-                          <option value="">Maior dos serviços</option>
-                          <option value="1">1</option>
-                          <option value="2">2</option>
-                          <option value="3">3</option>
-                          <option value="4">4</option>
-                        </select>
-                      </label>
-                      <label className="field">
-                        <span>Prioridade</span>
-                        <input
-                          disabled={saving || (!showCreateForm && !canEditSelectedOrder)}
-                          placeholder="Opcional"
-                          value={headerForm.operationalPriority}
-                          onChange={(event) =>
-                            setHeaderForm((current) => ({ ...current, operationalPriority: event.target.value }))
-                          }
-                        />
-                      </label>
-                      <div className="field">
-                        <span>Prazo</span>
-                        <button
-                          className="button-secondary"
-                          disabled={saving || !canWrite || (!showCreateForm && !canEditSelectedOrder)}
-                          onClick={() => void handleRecalculateDelivery()}
-                          type="button"
-                        >
-                          Recalcular prazo
-                        </button>
-                      </div>
                     </div>
                   </div>
 

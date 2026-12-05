@@ -373,7 +373,6 @@ export class IntegrationImportService {
           deliveryType: mapDeliveryType(requireCell(first, 'Tipo de entrega')),
           promisedDeliveryDate: requireCell(first, 'Data prevista'),
           promisedDeliveryTime: cell(first, 'Hora prevista') || undefined,
-          difficultyGrade: parseOptionalGrade(cell(first, 'Grau de dificuldade')),
           commercialNotes,
           customerNotes: cell(first, 'Observação para o cliente') || undefined,
           items,

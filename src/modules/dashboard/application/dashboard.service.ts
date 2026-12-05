@@ -134,13 +134,13 @@ export class DashboardService {
               so.total_value AS "totalValue",
               so.origin_service_order_id AS "originServiceOrderId",
               so.return_kind AS "returnKind",
-              COALESCE(so.difficulty_grade, (
+              (
                 SELECT MAX(svc.difficulty_grade)
                   FROM service_order_items i
                   JOIN atelier_services svc ON svc.id = i.service_id
                  WHERE i.service_order_id = so.id
                    AND i.is_deleted = false
-              )) AS "difficultyGrade"
+              ) AS "difficultyGrade"
          FROM floor_diary_entries e
          JOIN user_identities u ON u.id = e.user_id
          JOIN service_orders so ON so.id = e.service_order_id
@@ -358,13 +358,13 @@ export class DashboardService {
               so.status,
               so.promised_delivery_date AS "promisedDate",
               so.promised_delivery_time AS "promisedTime",
-              COALESCE(so.difficulty_grade, (
+              (
                 SELECT MAX(svc.difficulty_grade)
                   FROM service_order_items i
                   JOIN atelier_services svc ON svc.id = i.service_id
                  WHERE i.service_order_id = so.id
                    AND i.is_deleted = false
-              )) AS "difficultyGrade"
+              ) AS "difficultyGrade"
          FROM service_orders so
         WHERE so.tenant_id = $1
           AND so.branch_id = $2
