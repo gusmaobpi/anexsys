@@ -63,6 +63,30 @@ export class CreateCustomerRequestDto {
   @IsOptional()
   @IsBoolean()
   whatsappConsent?: boolean;
+
+  @IsOptional()
+  @IsString()
+  stateRegistration?: string;
+
+  @IsOptional()
+  @IsString()
+  municipalRegistration?: string;
+
+  @IsOptional()
+  @IsString()
+  mainCnae?: string;
+
+  @IsOptional()
+  @IsString()
+  cnaeDescription?: string;
+
+  @IsOptional()
+  @IsString()
+  taxRegime?: string;
+
+  @IsOptional()
+  @IsString()
+  registrationStatus?: string;
 }
 
 export class CreateCustomerDto extends CreateCustomerRequestDto {

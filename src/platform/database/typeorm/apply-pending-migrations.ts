@@ -45,6 +45,8 @@ import { OsItemModelSerial1760000066000 } from './migrations/1760000066000-os-it
 import { FloorDisplayCodes1760000067000 } from './migrations/1760000067000-floor-display-codes';
 import { ExpeditionRoom1760000068000 } from './migrations/1760000068000-expedition-room';
 import { MachinePartnership1760000069000 } from './migrations/1760000069000-machine-partnership';
+import { StockModule1760000070000 } from './migrations/1760000070000-stock-module';
+import { CnpjProfile1760000071000 } from './migrations/1760000071000-cnpj-profile';
 
 export async function applyPendingMigrations(dataSource: DataSource): Promise<void> {
   if (typeof dataSource.runMigrations === 'function') {
@@ -79,6 +81,8 @@ export async function ensureAtelierOsSchema(dataSource: DataSource): Promise<voi
       await new FloorDisplayCodes1760000067000().up(queryRunner);
       await new ExpeditionRoom1760000068000().up(queryRunner);
       await new MachinePartnership1760000069000().up(queryRunner);
+      await new StockModule1760000070000().up(queryRunner);
+      await new CnpjProfile1760000071000().up(queryRunner);
       await new DashboardParameters1760000057000().up(queryRunner);
       await new IntegrationRuns1760000059000().up(queryRunner);
       await new PaymentMachineWait1760000049000().up(queryRunner);

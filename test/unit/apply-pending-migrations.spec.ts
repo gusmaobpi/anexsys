@@ -112,6 +112,8 @@ describe('applyPendingMigrations', () => {
     assert.equal(executedQueries.some((sql) => sql.includes('CREATE TABLE IF NOT EXISTS expedition_calls')), true);
     assert.equal(executedQueries.some((sql) => sql.includes("purpose varchar(20) NOT NULL DEFAULT 'sewing'")), true);
     assert.equal(executedQueries.some((sql) => sql.includes('ADD COLUMN IF NOT EXISTS partnership_active')), true);
+    assert.equal(executedQueries.some((sql) => sql.includes('CREATE TABLE IF NOT EXISTS stock_settings')), true);
+    assert.equal(executedQueries.some((sql) => sql.includes('ADD COLUMN IF NOT EXISTS state_registration')), true);
   });
 
   it('still repairs the schema when TypeORM cannot load the migration files', async () => {

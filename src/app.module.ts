@@ -28,6 +28,8 @@ import { MessagingModule } from './modules/messaging/messaging.module';
 import { PrivacyModule } from './modules/privacy/privacy.module';
 import { IntegrationModule } from './modules/integration/integration.module';
 import { FiscalModule } from './modules/fiscal/fiscal.module';
+import { StockModule } from './modules/stock/stock.module';
+import { RegistryModule } from './modules/registry/registry.module';
 import { CustodyModule } from './modules/custody/custody.module';
 import { JwtAuthGuard } from './platform/auth/jwt-auth.guard';
 import { PermissionsGuard } from './platform/auth/permissions.guard';
@@ -66,6 +68,8 @@ import { patchPostgresQueryRunnerForRls } from './platform/tenancy/tenant-rls.pa
     PrivacyModule,
     IntegrationModule,
     FiscalModule,
+    StockModule,
+    RegistryModule,
     CustodyModule,
     PickupModule,
     CustomerPortalModule,

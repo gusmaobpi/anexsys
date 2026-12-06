@@ -76,6 +76,30 @@ export class UpdateCustomerRequestDto {
   @IsOptional()
   @IsBoolean()
   whatsappConsent?: boolean;
+
+  @IsOptional()
+  @IsString()
+  stateRegistration?: string | null;
+
+  @IsOptional()
+  @IsString()
+  municipalRegistration?: string | null;
+
+  @IsOptional()
+  @IsString()
+  mainCnae?: string | null;
+
+  @IsOptional()
+  @IsString()
+  cnaeDescription?: string | null;
+
+  @IsOptional()
+  @IsString()
+  taxRegime?: string | null;
+
+  @IsOptional()
+  @IsString()
+  registrationStatus?: string | null;
 }
 
 export class UpdateCustomerDto extends UpdateCustomerRequestDto {

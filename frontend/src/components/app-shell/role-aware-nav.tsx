@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useWorkspaceViewportMode } from "@/components/app-shell/workspace-responsive";
 import { useWorkspaceManager } from "@/components/app-shell/workspace-manager";
 import {
@@ -228,8 +228,7 @@ const navSections: NavSection[] = [
     title: "Fiscal",
     items: [
       { href: "/fiscal/settings", label: "Configuração Fiscal", hint: "Empresa, filial e parâmetros da NFS-e", requiredPermissions: ["fiscal.admin"] },
-      { href: "/fiscal/certificates", label: "Certificados Digitais", hint: "Certificado A1 da filial", requiredPermissions: ["fiscal.admin"] },
-      { href: "/fiscal/environments", label: "Ambientes", hint: "Homologação e produção", requiredPermissions: ["fiscal.admin"] },
+      { href: "/fiscal/certificates", label: "Certificados Digitais", hint: "Certificado A1 e ambiente da filial", requiredPermissions: ["fiscal.admin"] },
       { href: "/fiscal/batch", label: "Emissão em Lote", hint: "Uma nota por OS ou consolidada por cliente", requiredPermissions: ["fiscal.write"] },
       { href: "/fiscal/history", label: "Histórico Fiscal", hint: "Notas, XML e PDF", requiredPermissions: ["fiscal.read"] },
       { href: "/fiscal/cancellations", label: "Cancelamento Fiscal", hint: "Cancela a nota já emitida", requiredPermissions: ["fiscal.write"] },
@@ -277,7 +276,21 @@ export function RoleAwareNav({
   onNavigate,
   collapsed = false,
 }: Readonly<{ onNavigate?: () => void; collapsed?: boolean }>) {
-  const { session, hasAnyPermission } = useSession();
+  const { session, hasAnyPermission, apiJson } = useSession();
+  const [stockEnabled, setStockEnabled] = useState(false);
+  useEffect(() => {
+    if (!session) return;
+    let alive = true;
+    void apiJson<{ enabled: boolean }>("/stock/module")
+      .then((row) => { if (alive) setStockEnabled(row.enabled === true); })
+      .catch(() => { if (alive) setStockEnabled(false); });
+    const onChange = (event: Event) => setStockEnabled((event as CustomEvent<boolean>).detail === true);
+    window.addEventListener("anexsys-stock-module", onChange);
+    return () => {
+      alive = false;
+      window.removeEventListener("anexsys-stock-module", onChange);
+    };
+  }, [apiJson, session]);
   const { currentTab, tabs, activateWorkspace, closeWorkspace, isHome, openWorkspaceFromMenu } = useWorkspaceManager();
   const { isMobile } = useWorkspaceViewportMode();
   const userId = session?.user?.id ?? null;
@@ -301,6 +314,26 @@ export function RoleAwareNav({
       ),
     }))
     .filter((section) => section.items.length > 0);
+  if (hasAnyPermission("stock.write")) {
+    visibleSections.find((section) => section.title === "Configurações")?.items.push({
+      href: "/settings/modules",
+      label: "Módulos",
+      hint: "Liga o controle de estoque",
+      requiredPermissions: ["stock.write"],
+    });
+  }
+  if (stockEnabled && hasAnyPermission("stock.read")) {
+    visibleSections.push({
+      title: "Estoque",
+      items: [
+        { href: "/stock/materials", label: "Materiais", hint: "Peças de reposição da conta", requiredPermissions: ["stock.read"] },
+        { href: "/stock/suppliers", label: "Fornecedores", hint: "Quem entrega e em quanto tempo", requiredPermissions: ["stock.read"] },
+        { href: "/stock/balances", label: "Estoque da filial", hint: "Saldo, mínimo e média informada", requiredPermissions: ["stock.read"] },
+        { href: "/stock/replenishment", label: "Ressuprimento", hint: "Sugestão quando chega no ponto de compra", requiredPermissions: ["stock.read"] },
+        { href: "/stock/purchases", label: "Compras", hint: "Pedido, WhatsApp e recebimento", requiredPermissions: ["stock.read"] },
+      ],
+    });
+  }
 
   const visibleByHref = new Map<string, NavItem>();
   for (const section of visibleSections) {

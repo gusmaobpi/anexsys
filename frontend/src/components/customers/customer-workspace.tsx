@@ -15,6 +15,7 @@ import {
 import { DependencyGuardPanel, type DependencyValidationResult } from "@/components/ui/dependency-guard-panel";
 import { SmartLookup, type SmartLookupOption } from "@/components/ui/smart-lookup";
 import { CustomerListPanel } from "@/components/customers/customer-list-panel";
+import { keepOrFill, type CnpjCard } from "@/components/registry/cnpj-card";
 import { WorkspaceFlash, describeWorkspaceError } from "@/components/ui/workspace-flash";
 
 type CustomerType = "person" | "company";
@@ -38,6 +39,12 @@ type CustomerRecord = {
   state?: string | null;
   country?: string | null;
   observations: string | null;
+  stateRegistration?: string | null;
+  municipalRegistration?: string | null;
+  mainCnae?: string | null;
+  cnaeDescription?: string | null;
+  taxRegime?: string | null;
+  registrationStatus?: string | null;
   status: CustomerStatus;
   whatsappConsent?: boolean;
   createdAt?: string;
@@ -149,6 +156,12 @@ type CustomerFormState = {
   state: string;
   country: string;
   observations: string;
+  stateRegistration: string;
+  municipalRegistration: string;
+  mainCnae: string;
+  cnaeDescription: string;
+  taxRegime: string;
+  registrationStatus: string;
   status: CustomerStatus;
   whatsappConsent: boolean;
 };
@@ -177,6 +190,12 @@ const defaultCustomerForm = (): CustomerFormState => ({
   state: "",
   country: "Brasil",
   observations: "",
+  stateRegistration: "",
+  municipalRegistration: "",
+  mainCnae: "",
+  cnaeDescription: "",
+  taxRegime: "",
+  registrationStatus: "",
   status: "active",
   whatsappConsent: false,
 });
@@ -234,6 +253,12 @@ function mapCustomerToForm(customer: CustomerRecord): CustomerFormState {
     state: customer.state ?? "",
     country: customer.country ?? "Brasil",
     observations: customer.observations ?? "",
+    stateRegistration: customer.stateRegistration ?? "",
+    municipalRegistration: customer.municipalRegistration ?? "",
+    mainCnae: customer.mainCnae ?? "",
+    cnaeDescription: customer.cnaeDescription ?? "",
+    taxRegime: customer.taxRegime ?? "",
+    registrationStatus: customer.registrationStatus ?? "",
     status: customer.status,
     whatsappConsent: customer.whatsappConsent === true,
   };
@@ -280,6 +305,7 @@ export function CustomerWorkspace() {
   const [consentText, setConsentText] = useState("");
   const [savingMeasurements, setSavingMeasurements] = useState(false);
   const [lookingUpPostalCode, setLookingUpPostalCode] = useState(false);
+  const [lookingUpCnpj, setLookingUpCnpj] = useState(false);
   const [workspaceMessage, setWorkspaceMessage] = useState<string | null>(null);
   const [customerForm, setCustomerForm] = useWorkspaceScopedState<CustomerFormState>("customers.customerForm", defaultCustomerForm());
   const [customerDuplicateStatus, setCustomerDuplicateStatus] = useState<"idle" | "checking" | "duplicate">("idle");
@@ -698,6 +724,41 @@ export function CustomerWorkspace() {
     }
   }, [customerForm.postalCode, setCustomerForm]);
 
+  const handleCnpjLookup = useCallback(async () => {
+    if (customerForm.customerType !== "company") return;
+    const cnpj = customerForm.cpf.replace(/\D/g, "");
+    if (cnpj.length !== 14) return;
+    setLookingUpCnpj(true);
+    try {
+      const card = await apiJson<CnpjCard>(`/registry/cnpj/${cnpj}`);
+      setCustomerForm((current) => ({
+        ...current,
+        cpf: cnpj,
+        fullName: keepOrFill(current.fullName, card.legalName),
+        tradeName: keepOrFill(current.tradeName, card.tradeName),
+        mobilePhone: keepOrFill(current.mobilePhone, card.phone),
+        email: keepOrFill(current.email, card.email),
+        postalCode: keepOrFill(current.postalCode, card.postalCode),
+        street: keepOrFill(current.street, card.street),
+        number: keepOrFill(current.number, card.number),
+        complement: keepOrFill(current.complement, card.complement),
+        district: keepOrFill(current.district, card.district),
+        city: keepOrFill(current.city, card.city),
+        state: keepOrFill(current.state, card.state),
+        country: current.country || "Brasil",
+        mainCnae: keepOrFill(current.mainCnae, card.mainCnae),
+        cnaeDescription: keepOrFill(current.cnaeDescription, card.cnaeDescription),
+        taxRegime: keepOrFill(current.taxRegime, card.taxRegime),
+        registrationStatus: card.registrationStatus ?? current.registrationStatus,
+      }));
+      setWorkspaceMessage(card.registrationStatus ? `Ficha do CNPJ carregada. Situação: ${card.registrationStatus}. Complete a inscrição estadual e a municipal.` : "Ficha do CNPJ carregada. Complete a inscrição estadual e a municipal.");
+    } catch (error) {
+      setWorkspaceMessage(describeWorkspaceError(error, "A consulta do CNPJ não concluiu."));
+    } finally {
+      setLookingUpCnpj(false);
+    }
+  }, [apiJson, customerForm.cpf, customerForm.customerType, setCustomerForm]);
+
   const handleCustomerDocumentBlur = useCallback(async () => {
     const normalizedDocument = normalizeDocumentValue(customerForm.cpf);
     const currentCustomerId = showCreateForm ? null : selectedCustomer?.id ?? null;
@@ -773,6 +834,12 @@ export function CustomerWorkspace() {
           state: customerForm.state,
           country: customerForm.country,
           observations: customerForm.observations || undefined,
+          stateRegistration: customerForm.stateRegistration || undefined,
+          municipalRegistration: customerForm.municipalRegistration || undefined,
+          mainCnae: customerForm.mainCnae || undefined,
+          cnaeDescription: customerForm.cnaeDescription || undefined,
+          taxRegime: customerForm.taxRegime || undefined,
+          registrationStatus: customerForm.registrationStatus || undefined,
           whatsappConsent: customerForm.whatsappConsent,
         }),
       });
@@ -825,6 +892,12 @@ export function CustomerWorkspace() {
           state: customerForm.state || null,
           country: customerForm.country || null,
           observations: customerForm.observations || null,
+          stateRegistration: customerForm.stateRegistration || null,
+          municipalRegistration: customerForm.municipalRegistration || null,
+          mainCnae: customerForm.mainCnae || null,
+          cnaeDescription: customerForm.cnaeDescription || null,
+          taxRegime: customerForm.taxRegime || null,
+          registrationStatus: customerForm.registrationStatus || null,
           status: nextStatus,
           whatsappConsent: customerForm.whatsappConsent,
         }),
@@ -977,8 +1050,10 @@ export function CustomerWorkspace() {
                     />
                   }
                   form={customerForm}
+                  lookingUpCnpj={lookingUpCnpj}
                   lookingUpPostalCode={lookingUpPostalCode}
                   onChange={setCustomerForm}
+                  onCnpjLookup={() => void handleCnpjLookup()}
                   onDocumentBlur={() => void handleCustomerDocumentBlur()}
                   onDocumentChange={() => clearCustomerDuplicate()}
                   onPostalCodeLookup={() => void handlePostalCodeLookup()}
@@ -1098,8 +1173,10 @@ export function CustomerWorkspace() {
                           />
                         }
                         form={customerForm}
+                        lookingUpCnpj={lookingUpCnpj}
                         lookingUpPostalCode={lookingUpPostalCode}
                         onChange={setCustomerForm}
+                        onCnpjLookup={() => void handleCnpjLookup()}
                         onDocumentBlur={() => void handleCustomerDocumentBlur()}
                         onDocumentChange={() => clearCustomerDuplicate()}
                         onPostalCodeLookup={() => void handlePostalCodeLookup()}
@@ -1368,9 +1445,11 @@ function CustomerFields({
   duplicateGuard,
   form,
   onChange,
+  onCnpjLookup,
   onDocumentBlur,
   onDocumentChange,
   onPostalCodeLookup,
+  lookingUpCnpj,
   lookingUpPostalCode,
   showStatus,
   consentText,
@@ -1378,9 +1457,11 @@ function CustomerFields({
   duplicateGuard?: ReactNode;
   form: CustomerFormState;
   onChange: Dispatch<SetStateAction<CustomerFormState>>;
+  onCnpjLookup?: () => void;
   onDocumentBlur?: () => void;
   onDocumentChange?: () => void;
   onPostalCodeLookup: () => void;
+  lookingUpCnpj?: boolean;
   lookingUpPostalCode: boolean;
   showStatus: boolean;
   consentText: string;
@@ -1426,16 +1507,38 @@ function CustomerFields({
         </label>
         <label className="field">
           <span>{form.customerType === "company" ? "CNPJ" : "CPF"}</span>
-          <input
-            value={form.cpf}
-            onBlur={onDocumentBlur}
-            onChange={(event) => {
-              onDocumentChange?.();
-              onChange((current) => ({ ...current, cpf: event.target.value }));
-            }}
-          />
+          <div className="button-row">
+            <input
+              value={form.cpf}
+              onBlur={() => {
+                onDocumentBlur?.();
+                if (form.customerType === "company" && form.cpf.replace(/\D/g, "").length === 14) onCnpjLookup?.();
+              }}
+              onChange={(event) => {
+                onDocumentChange?.();
+                onChange((current) => ({ ...current, cpf: event.target.value }));
+              }}
+            />
+            {form.customerType === "company" ? (
+              <button className="button-secondary" disabled={lookingUpCnpj} onClick={onCnpjLookup} type="button">
+                {lookingUpCnpj ? "Buscando…" : "Buscar CNPJ"}
+              </button>
+            ) : null}
+          </div>
         </label>
       </div>
+      {form.customerType === "company" ? (
+        <>
+          <p className="table-subtle">A busca preenche a ficha pública do CNPJ. O que já estiver digitado permanece. Complete a inscrição estadual e a municipal.</p>
+          <div className="filters-grid">
+            <label className="field"><span>Inscrição estadual</span><input value={form.stateRegistration} onChange={(event) => onChange((current) => ({ ...current, stateRegistration: event.target.value }))} /></label>
+            <label className="field"><span>Inscrição municipal</span><input value={form.municipalRegistration} onChange={(event) => onChange((current) => ({ ...current, municipalRegistration: event.target.value }))} /></label>
+            <label className="field"><span>CNAE</span><input value={form.mainCnae} onChange={(event) => onChange((current) => ({ ...current, mainCnae: event.target.value }))} /></label>
+            <label className="field"><span>Regime</span><input value={form.taxRegime} onChange={(event) => onChange((current) => ({ ...current, taxRegime: event.target.value }))} /></label>
+          </div>
+          {form.registrationStatus ? <p className="os-rule-banner">Situação na ficha pública: {form.registrationStatus}.{form.cnaeDescription ? ` ${form.cnaeDescription}.` : ""}</p> : null}
+        </>
+      ) : null}
       <label className="field">
         <span>Autoriza aviso por WhatsApp</span>
         <input
@@ -1452,10 +1555,12 @@ function CustomerFields({
           <span>E-mail</span>
           <input type="email" value={form.email} onChange={(event) => onChange((current) => ({ ...current, email: event.target.value }))} />
         </label>
-        <label className="field">
-          <span>Data de nascimento</span>
-          <input type="date" value={form.birthDate} onChange={(event) => onChange((current) => ({ ...current, birthDate: event.target.value }))} />
-        </label>
+        {form.customerType === "company" ? null : (
+          <label className="field">
+            <span>Data de nascimento</span>
+            <input type="date" value={form.birthDate} onChange={(event) => onChange((current) => ({ ...current, birthDate: event.target.value }))} />
+          </label>
+        )}
       </div>
 
       <div className="filters-grid">

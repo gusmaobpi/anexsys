@@ -76,6 +76,12 @@ export class CustomerService {
       state: normalizedAddress.state,
       postalCode: normalizedPostalCode,
       country: normalizedAddress.country,
+      stateRegistration: this.optionalText(dto.stateRegistration, 30),
+      municipalRegistration: this.optionalText(dto.municipalRegistration, 30),
+      mainCnae: this.optionalText(dto.mainCnae, 10),
+      cnaeDescription: this.optionalText(dto.cnaeDescription, 180),
+      taxRegime: this.optionalText(dto.taxRegime, 40),
+      registrationStatus: this.optionalText(dto.registrationStatus, 40),
       status: CustomerStatus.ACTIVE,
       whatsappConsent: dto.whatsappConsent === true,
       whatsappConsentAt: dto.whatsappConsent === true ? new Date() : null,
@@ -177,6 +183,12 @@ export class CustomerService {
     if (dto.observations !== undefined) {
       customer.observations = dto.observations?.trim() || null;
     }
+    if (dto.stateRegistration !== undefined) customer.stateRegistration = this.optionalText(dto.stateRegistration, 30);
+    if (dto.municipalRegistration !== undefined) customer.municipalRegistration = this.optionalText(dto.municipalRegistration, 30);
+    if (dto.mainCnae !== undefined) customer.mainCnae = this.optionalText(dto.mainCnae, 10);
+    if (dto.cnaeDescription !== undefined) customer.cnaeDescription = this.optionalText(dto.cnaeDescription, 180);
+    if (dto.taxRegime !== undefined) customer.taxRegime = this.optionalText(dto.taxRegime, 40);
+    if (dto.registrationStatus !== undefined) customer.registrationStatus = this.optionalText(dto.registrationStatus, 40);
 
     this.applyAddressUpdates(customer, dto);
     customer.branchId = null;
@@ -358,6 +370,11 @@ export class CustomerService {
       state: this.normalizeOptionalAddressField(input.state),
       country: this.normalizeOptionalAddressField(input.country),
     };
+  }
+
+  private optionalText(value: string | null | undefined, max: number): string | null {
+    const text = (value ?? '').trim();
+    return text ? text.slice(0, max) : null;
   }
 
   private normalizeEmail(value?: string | null): string | null {

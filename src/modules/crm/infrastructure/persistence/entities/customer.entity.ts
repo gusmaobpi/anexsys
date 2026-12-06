@@ -69,4 +69,22 @@ export class CustomerEntity extends SoftDeletableBusinessEntity {
 
   @Column({ name: 'whatsapp_consent_text', type: 'text', nullable: true })
   whatsappConsentText!: string | null;
+
+  @Column({ name: 'state_registration', type: 'varchar', length: 30, nullable: true })
+  stateRegistration!: string | null;
+
+  @Column({ name: 'municipal_registration', type: 'varchar', length: 30, nullable: true })
+  municipalRegistration!: string | null;
+
+  @Column({ name: 'main_cnae', type: 'varchar', length: 10, nullable: true })
+  mainCnae!: string | null;
+
+  @Column({ name: 'cnae_description', type: 'text', nullable: true })
+  cnaeDescription!: string | null;
+
+  @Column({ name: 'tax_regime', type: 'varchar', length: 40, nullable: true })
+  taxRegime!: string | null;
+
+  @Column({ name: 'registration_status', type: 'varchar', length: 40, nullable: true })
+  registrationStatus!: string | null;
 }

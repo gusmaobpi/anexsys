@@ -27,6 +27,7 @@ import { WhatsappNoticesWorkspace } from "@/components/settings/whatsapp-notices
 import { IntegrationLayoutWorkspace } from "@/components/integration/integration-layout-workspace";
 import { INTEGRATION_LAYOUTS, INTEGRATION_ORDER_HREF } from "@/components/integration/migration-layouts";
 import { FiscalWorkspace } from "@/components/fiscal/fiscal-workspace";
+import { StockWorkspace } from "@/components/stock/stock-workspace";
 
 import { MessagingSettingsWorkspace } from "@/components/settings/messaging-settings-workspace";
 import { PrivacyWorkspace } from "@/components/settings/privacy-workspace";
@@ -91,6 +92,12 @@ const workspaceScreens: Record<string, ComponentType> = {
   "/settings/privacy/activities": PrivacyWorkspace,
   "/settings/privacy/incidents": PrivacyWorkspace,
   "/settings/privacy/training": PrivacyWorkspace,
+  "/settings/modules": StockWorkspace,
+  "/stock/materials": StockWorkspace,
+  "/stock/suppliers": StockWorkspace,
+  "/stock/balances": StockWorkspace,
+  "/stock/replenishment": StockWorkspace,
+  "/stock/purchases": StockWorkspace,
   "/whatsapp-notices": WhatsappNoticesWorkspace,
   "/service-orders": ServiceOrdersWorkspace,
   "/pick-bag": PickBagWorkspace,

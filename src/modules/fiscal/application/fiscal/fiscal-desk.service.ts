@@ -118,7 +118,7 @@ export class FiscalDeskService implements OnModuleInit {
     }));
   }
 
-  async saveCertificate(tenantId: string, actorUserId: string, input: { branchId: string; name?: string; pfxBase64: string; password: string; issuedAt?: string; expiresAt?: string }) {
+  async saveCertificate(tenantId: string, actorUserId: string, input: { branchId: string; name?: string; pfxBase64: string; password: string; issuedAt?: string; expiresAt?: string; environment?: EnvironmentKind }) {
     const opened = this.openCertificate(input.pfxBase64, input.password);
     if (!opened.ok) throw new DomainValidationError(opened.message);
     const branch = await this.settings(tenantId, input.branchId);
@@ -140,13 +140,16 @@ export class FiscalDeskService implements OnModuleInit {
        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'active',$10,$10)`,
       [id, tenantId, branch.companyId, input.branchId, resolvedName, sealFiscalSecret(input.pfxBase64), sealFiscalSecret(input.password), resolvedIssuedAt, resolvedExpiresAt, actorUserId],
     );
-    await this.audit(tenantId, input.branchId, actorUserId, 'fiscal_certificate', id, 'fiscal.certificate.saved', { name: resolvedName });
+    const environment: EnvironmentKind = input.environment === 'production' ? 'production' : 'homologation';
+    await this.selectEnvironment(tenantId, actorUserId, input.branchId, environment, id);
+    await this.audit(tenantId, input.branchId, actorUserId, 'fiscal_certificate', id, 'fiscal.certificate.saved', { name: resolvedName, environment });
     return {
       id,
       valid: true,
       name: resolvedName,
       issuedAt: resolvedIssuedAt,
       expiresAt: resolvedExpiresAt,
+      environment,
       message: opened.message,
     };
   }

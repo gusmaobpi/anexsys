@@ -7,6 +7,7 @@ import { useWorkspaceViewportMode } from "@/components/app-shell/workspace-respo
 import { useSession } from "@/components/providers/session-provider";
 import { CadastroListPanel } from "@/components/ui/cadastro-list-panel";
 import { HoverPeek } from "@/components/ui/hover-peek";
+import { SparePartsPanel } from "@/components/stock/spare-parts-panel";
 import { WorkspaceFlash, describeWorkspaceError } from "@/components/ui/workspace-flash";
 import { SmartLookup, type SmartLookupOption } from "@/components/ui/smart-lookup";
 import {
@@ -3578,6 +3579,10 @@ export function ServiceOrdersWorkspace() {
                     ))}
                   </div>
                 </div>
+              ) : null}
+
+              {!showCreateForm && selectedOrder ? (
+                <SparePartsPanel apiJson={apiJson} canWrite={canWrite} serviceOrderId={selectedOrder.id} />
               ) : null}
 
               <div className="os-form-footer">

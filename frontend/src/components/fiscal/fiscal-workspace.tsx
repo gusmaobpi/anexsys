@@ -17,6 +17,7 @@ type Settings = {
   defaultIssRate: string | null; fiscalEmail: string | null; fiscalResponsible: string | null;
 };
 type Certificate = { id: string; name: string; issuedAt: string | null; expiresAt: string; status: string; alertDays: number | null };
+type FiscalEnvironment = { id: string; kind: "homologation" | "production"; isSelected: boolean; lastTestAt: string | null; lastIssueAt: string | null; certificateId: string | null };
 type Eligible = {
   id: string; orderNo: string; customerName: string; customerId: string; city: string | null; state: string | null;
   amount: number; paymentStatus: string; status: string; openedAt: string; services: string; blockedReason: string | null;
@@ -25,7 +26,7 @@ type Eligible = {
 const TITLES: Record<string, string> = {
   "/fiscal/settings": "Configuração Fiscal",
   "/fiscal/certificates": "Certificados Digitais",
-  "/fiscal/environments": "Ambientes",
+  "/fiscal/environments": "Certificados Digitais",
   "/fiscal/batch": "Emissão em Lote",
   "/fiscal/history": "Histórico Fiscal",
   "/fiscal/cancellations": "Cancelamento Fiscal",
@@ -73,10 +74,8 @@ export function FiscalWorkspace() {
         <section className="mini-card"><h3>Fiscal indisponível</h3><p>Você não possui acesso a esta função no contexto atual.</p></section>
       ) : path === "/fiscal/settings" ? (
         <SettingsScreen apiJson={apiJson} branchId={branchId} branches={branches} onBranch={setBranchId} onError={setError} onMessage={setMessage} />
-      ) : path === "/fiscal/certificates" ? (
+      ) : path === "/fiscal/certificates" || path === "/fiscal/environments" ? (
         <CertificatesScreen apiJson={apiJson} branchId={branchId} branches={branches} onBranch={setBranchId} onError={setError} onMessage={setMessage} />
-      ) : path === "/fiscal/environments" ? (
-        <EnvironmentsScreen apiJson={apiJson} branchId={branchId} branches={branches} onBranch={setBranchId} onError={setError} onMessage={setMessage} />
       ) : path === "/fiscal/batch" ? (
         <BatchScreen apiJson={apiJson} branchId={branchId} branches={branches} onBranch={setBranchId} onError={setError} onMessage={setMessage} />
       ) : path === "/fiscal/history" ? (
@@ -168,35 +167,76 @@ function SettingsScreen({ apiJson, branchId, branches, onBranch, onError, onMess
   );
 }
 
+function environmentLabel(kind: "homologation" | "production") {
+  return kind === "production" ? "Produção" : "Homologação";
+}
+
+function environmentMessage(kind: "homologation" | "production", savedFile: boolean) {
+  if (kind === "production") {
+    return savedFile
+      ? "Certificado gravado. Produção selecionada. A emissão real aguarda o emissor."
+      : "Produção selecionada. A emissão real aguarda o emissor.";
+  }
+  return savedFile ? "Certificado gravado. Homologação selecionada." : "Homologação selecionada.";
+}
+
 function CertificatesScreen({ apiJson, branchId, branches, onBranch, onError, onMessage }: FiscalScreenProps) {
   const [rows, setRows] = useState<Certificate[]>([]);
+  const [environments, setEnvironments] = useState<FiscalEnvironment[]>([]);
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [expiresAt, setExpiresAt] = useState("");
   const [issuedAt, setIssuedAt] = useState("");
   const [pfx, setPfx] = useState("");
+  const [fileKey, setFileKey] = useState(0);
+  const [environment, setEnvironment] = useState<"homologation" | "production">("homologation");
   const load = useCallback(async () => {
     if (!branchId) return;
-    setRows(await apiJson<Certificate[]>(`/fiscal/certificates?branchId=${branchId}`));
+    const [certificates, nextEnvironments] = await Promise.all([
+      apiJson<Certificate[]>(`/fiscal/certificates?branchId=${branchId}`),
+      apiJson<FiscalEnvironment[]>(`/fiscal/environments?branchId=${branchId}`),
+    ]);
+    setRows(certificates);
+    setEnvironments(nextEnvironments);
+    const selected = nextEnvironments.find((item) => item.isSelected);
+    setEnvironment(selected?.kind ?? "homologation");
   }, [apiJson, branchId]);
   useEffect(() => { void load().catch((reason) => onError(describeWorkspaceError(reason, "Os certificados não abriram."))); }, [load, onError]);
+  const selectedEnvironment = environments.find((item) => item.isSelected);
+  const activeCertificate = rows.find((item) => item.status === "active");
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (!pfx) {
-      onError("Selecione o arquivo .pfx ou .p12 do certificado.");
+    if (!branchId) {
+      onError("Escolha a filial.");
       return;
     }
     try {
-      const saved = await apiJson<{ name?: string; issuedAt?: string | null; expiresAt?: string }>(
-        "/fiscal/certificates",
-        { method: "POST", body: JSON.stringify({ branchId, name, password, pfxBase64: pfx, issuedAt, expiresAt }) },
-      );
-      setPassword("");
-      if (saved?.name) setName(saved.name);
-      if (saved?.issuedAt) setIssuedAt(saved.issuedAt.slice(0, 10));
-      if (saved?.expiresAt) setExpiresAt(saved.expiresAt.slice(0, 10));
+      if (pfx) {
+        if (!password) {
+          onError("Digite a senha do certificado.");
+          return;
+        }
+        const saved = await apiJson<{ name?: string; issuedAt?: string | null; expiresAt?: string }>(
+          "/fiscal/certificates",
+          { method: "POST", body: JSON.stringify({ branchId, name, password, pfxBase64: pfx, issuedAt, expiresAt, environment }) },
+        );
+        setPassword("");
+        setPfx("");
+        setFileKey((current) => current + 1);
+        if (saved?.name) setName(saved.name);
+        if (saved?.issuedAt) setIssuedAt(saved.issuedAt.slice(0, 10));
+        if (saved?.expiresAt) setExpiresAt(saved.expiresAt.slice(0, 10));
+      } else if (activeCertificate) {
+        await apiJson("/fiscal/environments", {
+          method: "PUT",
+          body: JSON.stringify({ branchId, kind: environment, certificateId: activeCertificate.id }),
+        });
+      } else {
+        onError("Selecione o arquivo .pfx ou .p12 do certificado.");
+        return;
+      }
       onError(null);
-      onMessage("Certificado A1 gravado e validado com sucesso. A senha não fica visível.");
+      onMessage(environmentMessage(environment, Boolean(pfx)));
       await load();
     } catch (reason) {
       onError(describeWorkspaceError(reason, "O certificado não foi gravado."));
@@ -205,10 +245,27 @@ function CertificatesScreen({ apiJson, branchId, branches, onBranch, onError, on
   return (
     <section className="mini-card cadastro-list">
       <h2 className="cadastro-list__title">Certificados Digitais</h2>
+      {selectedEnvironment ? (
+        <p className="os-rule-banner">
+          Ambiente em uso: {environmentLabel(selectedEnvironment.kind)}.
+          {" "}Último teste: {selectedEnvironment.lastTestAt ? new Date(selectedEnvironment.lastTestAt).toLocaleString("pt-BR") : "—"}.
+          {" "}Última emissão: {selectedEnvironment.lastIssueAt ? new Date(selectedEnvironment.lastIssueAt).toLocaleString("pt-BR") : "—"}.
+          {selectedEnvironment.kind === "production" ? " A emissão real aguarda o emissor." : ""}
+        </p>
+      ) : (
+        <p className="os-rule-banner">Nenhum ambiente selecionado. Homologação entra marcada ao gravar.</p>
+      )}
       <form className="form-grid" onSubmit={save}>
         <BranchField branches={branches} branchId={branchId} onBranch={onBranch} />
+        <label className="field">
+          <span>Ambiente</span>
+          <select value={environment} onChange={(event) => setEnvironment(event.target.value === "production" ? "production" : "homologation")}>
+            <option value="homologation">Homologação</option>
+            <option value="production">Produção</option>
+          </select>
+        </label>
         <label className="field"><span>Nome (opcional — lido do certificado)</span><input placeholder="Ex.: Atelier de Costura Iza Gusmão" value={name} onChange={(event) => setName(event.target.value)} /></label>
-        <label className="field"><span>Arquivo PFX</span><input type="file" accept=".pfx,.p12" onChange={(event) => {
+        <label className="field"><span>Arquivo PFX</span><input key={fileKey} type="file" accept=".pfx,.p12" onChange={(event) => {
           const file = event.target.files?.[0];
           if (!file) return;
           if (!name.trim()) {
@@ -217,11 +274,11 @@ function CertificatesScreen({ apiJson, branchId, branches, onBranch, onError, on
           const reader = new FileReader();
           reader.onload = () => setPfx(String(reader.result).split(",").pop() ?? "");
           reader.readAsDataURL(file);
-        }} required /></label>
-        <label className="field"><span>Senha</span><input type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label>
+        }} /></label>
+        <label className="field"><span>Senha</span><input type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} required={Boolean(pfx)} /></label>
         <label className="field"><span>Data Emissão (opcional — lida do PFX)</span><input type="date" value={issuedAt} onChange={(event) => setIssuedAt(event.target.value)} /></label>
         <label className="field"><span>Data Expiração (opcional — lida do PFX)</span><input type="date" value={expiresAt} onChange={(event) => setExpiresAt(event.target.value)} /></label>
-        <div className="button-row"><button className="button" type="submit">Trocar Certificado</button></div>
+        <div className="button-row"><button className="button" type="submit">Gravar</button></div>
       </form>
       <div className="data-table-wrapper">
         <table className="data-table">
@@ -237,52 +294,6 @@ function CertificatesScreen({ apiJson, branchId, branches, onBranch, onError, on
                 </div></td>
               </tr>
             ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  );
-}
-
-function EnvironmentsScreen({ apiJson, branchId, branches, onBranch, onError, onMessage }: FiscalScreenProps) {
-  const [rows, setRows] = useState<Array<{ id: string; kind: string; isSelected: boolean; lastTestAt: string | null; lastIssueAt: string | null; certificateId: string | null }>>([]);
-  const [certificates, setCertificates] = useState<Certificate[]>([]);
-  const load = useCallback(async () => {
-    if (!branchId) return;
-    setRows(await apiJson(`/fiscal/environments?branchId=${branchId}`));
-    setCertificates(await apiJson(`/fiscal/certificates?branchId=${branchId}`));
-  }, [apiJson, branchId]);
-  useEffect(() => { void load().catch((reason) => onError(describeWorkspaceError(reason, "Os ambientes não abriram."))); }, [load, onError]);
-  async function choose(kind: "homologation" | "production") {
-    const certificateId = certificates.find((item) => item.status === "active")?.id ?? null;
-    try {
-      setRows(await apiJson("/fiscal/environments", { method: "PUT", body: JSON.stringify({ branchId, kind, certificateId }) }));
-      onMessage(kind === "production" ? "Ambiente de produção selecionado. A emissão real aguarda o emissor." : "Ambiente de homologação selecionado.");
-    } catch (reason) {
-      onError(describeWorkspaceError(reason, "O ambiente não foi trocado."));
-    }
-  }
-  return (
-    <section className="mini-card cadastro-list">
-      <h2 className="cadastro-list__title">Ambientes</h2>
-      <BranchField branches={branches} branchId={branchId} onBranch={onBranch} />
-      <div className="data-table-wrapper">
-        <table className="data-table">
-          <thead><tr><th>Ambiente</th><th>Selecionado</th><th>Último teste</th><th>Última emissão</th><th>Certificado</th><th>Ações</th></tr></thead>
-          <tbody>
-            {(["homologation", "production"] as const).map((kind) => {
-              const row = rows.find((item) => item.kind === kind);
-              return (
-                <tr key={kind}>
-                  <td>{kind === "homologation" ? "Homologação" : "Produção"}</td>
-                  <td>{row?.isSelected ? "Sim" : "Não"}</td>
-                  <td>{row?.lastTestAt ? new Date(row.lastTestAt).toLocaleString("pt-BR") : "—"}</td>
-                  <td>{row?.lastIssueAt ? new Date(row.lastIssueAt).toLocaleString("pt-BR") : "—"}</td>
-                  <td>{certificates.find((item) => item.id === row?.certificateId)?.name ?? "—"}</td>
-                  <td><button className="button-secondary" type="button" onClick={() => void choose(kind)}>Usar este ambiente</button></td>
-                </tr>
-              );
-            })}
           </tbody>
         </table>
       </div>

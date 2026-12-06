@@ -34,6 +34,7 @@ class CertificateBody extends BranchBody {
   @IsString() password!: string;
   @IsOptional() @IsString() issuedAt?: string;
   @IsOptional() @IsString() expiresAt?: string;
+  @IsOptional() @IsIn(['homologation', 'production']) environment?: 'homologation' | 'production';
 }
 
 class EnvironmentBody extends BranchBody {
