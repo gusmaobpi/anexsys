@@ -1,355 +1,181 @@
 "use client";
 
-import { useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useSession } from "@/components/providers/session-provider";
 
-type RequestTokenResponse = {
-  registrationId: string;
+type Plan = { count: number; installmentCents: number; lastInstallmentCents: number; annualCents: number };
+type Offer = {
+  seller: string;
+  months: number;
+  loginHost: string;
+  resources: string[];
+  annualCents: number | null;
+  plans: Plan[];
+  ready: boolean;
+  trialDays?: number;
+  renewal: string;
+  card: string;
+};
+type PurchaseResult = {
+  status: string;
+  establishmentCode: string;
+  loginUrl: string;
   email: string;
-  emailSent: boolean;
-  emailNotice: string;
-  homologCodePreview?: string | null;
+  emailSent?: boolean;
+  temporaryPassword?: string | null;
 };
 
-type VerifyTokenResponse = {
-  alreadyProvisioned: boolean;
-  tenantId: string;
-  tenantCode?: string;
-  companyName: string;
-  email: string;
-};
+const RESOURCES = [
+  "Ordem de serviço, medidas e cadastro de clientes",
+  "Produção, sacola, sala e leitura do QR",
+  "Qualidade e expedição",
+  "Financeiro, com contas a pagar e a receber, contratos, tesouraria e conciliação",
+  "Estoque, compras e cotação",
+  "Pagamento da ordem em Pix, cartão e maquininha",
+  "Cadastro fiscal, com certificado e escolha do ambiente",
+];
 
-async function postOnboardingJson<T>(path: string, body: Record<string, unknown>): Promise<T> {
-  const response = await fetch(`/backend-api/public/onboarding/${path}`, {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(body),
+function money(cents: number) {
+  return (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
+
+async function postJson<T>(path: string, body?: unknown): Promise<T> {
+  const response = await fetch(path, {
+    method: body ? "POST" : "GET",
+    headers: { Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
   });
   const payload = (await response.json().catch(() => null)) as { message?: string | string[] } | T | null;
   if (!response.ok) {
-    const rawMsg =
-      payload && typeof payload === "object" && "message" in payload
-        ? Array.isArray(payload.message)
-          ? payload.message.join(", ")
-          : payload.message
-        : null;
-    throw new Error(rawMsg || "Não foi possível concluir o credenciamento.");
+    const message = payload && typeof payload === "object" && "message" in payload
+      ? Array.isArray(payload.message) ? payload.message.join(", ") : payload.message
+      : null;
+    throw new Error(message || "Não foi possível concluir a compra.");
   }
   return payload as T;
 }
 
 export default function CredenciamentoPage() {
-  const router = useRouter();
-  const { login, logout, status } = useSession();
-
-  const [step, setStep] = useState<"form" | "verify" | "done">("form");
-  const [companyName, setCompanyName] = useState("");
-  const [cnpj, setCnpj] = useState("");
-  const [adminName, setAdminName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [password, setPassword] = useState("");
-  const [passwordConfirm, setPasswordConfirm] = useState("");
-  const [passwordVisible, setPasswordVisible] = useState(false);
-
-  const [registrationId, setRegistrationId] = useState("");
-  const [verificationCode, setVerificationCode] = useState("");
-  const [emailNotice, setEmailNotice] = useState<string | null>(null);
-  const [homologCodePreview, setHomologCodePreview] = useState<string | null>(null);
-  const [provisionedInfo, setProvisionedInfo] = useState<VerifyTokenResponse | null>(null);
-
+  const [offer, setOffer] = useState<Offer | null>(null);
+  const [installments, setInstallments] = useState(12);
+  const [accepted, setAccepted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<PurchaseResult | null>(null);
 
-  async function handleRequestToken(event: React.FormEvent<HTMLFormElement>) {
+  useEffect(() => {
+    void postJson<Offer>("/backend-api/public/onboarding/offer").then(setOffer).catch((reason) => {
+      setError(reason instanceof Error ? reason.message : "A oferta não abriu.");
+    });
+  }, []);
+
+  const plan = offer?.plans.find((item) => item.count === installments) ?? offer?.plans[0];
+
+  async function buy(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-
-    if (password.length < 8) {
-      setError("A senha precisa ter no mínimo 8 caracteres.");
-      return;
-    }
-    if (password !== passwordConfirm) {
-      setError("A confirmação da senha não confere com a senha digitada.");
-      return;
-    }
-
+    const form = new FormData(event.currentTarget);
     setSubmitting(true);
     try {
-      const result = await postOnboardingJson<RequestTokenResponse>("request-token", {
-        companyName,
-        cnpj: cnpj.trim() || null,
-        adminName,
-        email,
-        phone,
-        password,
+      const purchased = await postJson<PurchaseResult>("/backend-api/public/onboarding/purchase", {
+        legalName: String(form.get("legalName") ?? ""),
+        tradeName: String(form.get("tradeName") ?? ""),
+        cnpj: String(form.get("cnpj") ?? ""),
+        adminName: String(form.get("adminName") ?? ""),
+        email: String(form.get("email") ?? ""),
+        phone: String(form.get("phone") ?? ""),
+        establishmentCode: String(form.get("establishmentCode") ?? ""),
+        holderName: String(form.get("holderName") ?? ""),
+        holderCpf: String(form.get("holderCpf") ?? ""),
+        postalCode: String(form.get("postalCode") ?? ""),
+        addressNumber: String(form.get("addressNumber") ?? ""),
+        cardNumber: String(form.get("cardNumber") ?? ""),
+        expiryMonth: String(form.get("expiryMonth") ?? ""),
+        expiryYear: String(form.get("expiryYear") ?? ""),
+        cvv: String(form.get("cvv") ?? ""),
+        installments,
+        acceptedContract: accepted,
       });
-      setRegistrationId(result.registrationId);
-      setEmailNotice(result.emailNotice);
-      setHomologCodePreview(result.homologCodePreview ?? null);
-      setStep("verify");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Não foi possível enviar o código.");
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  async function handleVerifyToken(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError(null);
-    setSubmitting(true);
-    try {
-      const verified = await postOnboardingJson<VerifyTokenResponse>("verify-token", {
-        registrationId,
-        code: verificationCode,
-      });
-      setProvisionedInfo(verified);
-      setStep("done");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Código inválido ou expirado.");
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  async function handleEnterNewAccount() {
-    setSubmitting(true);
-    setError(null);
-    try {
-      if (status === "authenticated") {
-        await logout();
-      }
-      await login({ email: email.trim().toLowerCase(), password });
-      router.replace("/dashboard");
-    } catch {
-      router.replace("/login");
+      setResult(purchased);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "A compra não foi concluída.");
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <div className="screen-shell">
-      <section className="auth-card" style={{ maxWidth: 560 }}>
-        <div className="auth-card__header" style={{ background: "#f8fafc" }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-            <div className="eyebrow">ANEXSYS · CREDENCIAMENTO SAAS</div>
-            <span className="status-chip status-chip--active">
-              {step === "form" ? "Passo 1 de 2" : step === "verify" ? "Passo 2 de 2" : "Conta Criada ✓"}
-            </span>
-          </div>
-          <h1 className="title" style={{ fontSize: 24, marginTop: 8 }}>
-            {step === "form"
-              ? "Crie a Conta do seu Ateliê"
-              : step === "verify"
-                ? "Confirme seu E-mail"
-                : "Sua Conta está Pronta!"}
-          </h1>
-          <p className="subtitle" style={{ marginTop: 6 }}>
-            {step === "form"
-              ? "Preencha os dados abaixo para receber o token de confirmação por e-mail e liberar seu ambiente exclusivo e limpo."
-              : step === "verify"
-                ? "Digite o código de 6 dígitos enviado para validar sua autenticidade e criar seu ambiente."
-                : "Seu ambiente exclusivo foi provisionado com sucesso."}
-          </p>
-        </div>
+    <div className="screen-shell" style={{ alignItems: "flex-start" }}>
+      <div style={{ width: "min(920px, 100%)", display: "grid", gap: 16 }}>
+        <section className="mini-card">
+          <div className="eyebrow">ANEXSYS · CREDENCIAMENTO</div>
+          <h1 className="title" style={{ fontSize: 28, marginTop: 8 }}>Começar o AnexSys</h1>
+          <p className="subtitle">{offer?.trialDays ?? 30} dias grátis. O cartão de crédito é obrigatório e fica vinculado, sem cobrança nesse período. Depois o acesso para sozinho. O botão Pagar cobra o contrato de {offer?.months ?? 12} meses, em até 12 vezes sem juros, e devolve a mesma conta com os dados já cadastrados. A cobrança é da {offer?.seller ?? "BPI Governança"}, pela conta ASAAS.</p>
+          <ul>
+            {(offer?.resources?.length ? offer.resources : RESOURCES).map((item) => <li key={item}>{item}</li>)}
+          </ul>
+          <p className="os-rule-banner">{offer?.renewal ?? "No vencimento, o contrato renova pelo menor índice acumulado entre IPCA e IGP-M."} {offer?.card}</p>
+          {plan ? (
+            <p><strong>{plan.count}x de {money(plan.installmentCents)}</strong>{plan.lastInstallmentCents !== plan.installmentCents ? `, e a última de ${money(plan.lastInstallmentCents)}` : ""}. Total de {money(plan.annualCents)} no ano.</p>
+          ) : <p>O valor anual será publicado pela BPI Governança antes da cobrança.</p>}
+          <p>Depois da compra, a entrada fica em {offer?.loginHost ?? "meu.anexsys.com.br"}/código. Um domínio próprio pode apontar para esse acesso, e o nome escolhido abaixo é o que aparece para o cliente do estabelecimento.</p>
+        </section>
 
-        <div className="auth-card__body">
-          {error ? (
-            <div className="workspace-flash workspace-flash--error" style={{ marginBottom: 16 }}>
-              <p>{error}</p>
-            </div>
-          ) : null}
-
-          {step === "form" ? (
-            <form className="form-grid" onSubmit={handleRequestToken}>
-              <label className="field">
-                <span>Nome do Ateliê / Empresa</span>
-                <input
-                  required
-                  value={companyName}
-                  onChange={(e) => setCompanyName(e.target.value)}
-                  placeholder="Ex.: Ateliê Alta Costura Ltda"
-                />
+        {result ? (
+          <section className="mini-card">
+            <h2>Conta aberta</h2>
+            {result.status === "trial" || result.status === "active" ? (
+              <p>A conta está aberta por {offer?.trialDays ?? 30} dias grátis. O usuário é {result.email}. O cartão ficou vinculado e ainda não foi cobrado. {result.emailSent ? "A senha foi enviada para esse e-mail." : `Anote a senha de primeiro acesso: ${result.temporaryPassword}.`} No fim dos 30 dias o acesso para. Em Pagar, a mesma conta volta com tudo o que foi cadastrado.</p>
+            ) : (
+              <p>O cartão está em análise. A senha sai por e-mail quando o vínculo confirmar.</p>
+            )}
+            <p>Entrada: {result.loginUrl}</p>
+            <Link className="button" href={`/login?estabelecimento=${encodeURIComponent(result.establishmentCode)}`}>Entrar</Link>
+          </section>
+        ) : (
+          <form className="mini-card form-grid" onSubmit={buy}>
+            {error ? <div className="workspace-flash workspace-flash--error"><p>{error}</p></div> : null}
+            <div className="os-header-grid">
+              <label className="field"><span>Razão social</span><input name="legalName" required /></label>
+              <label className="field"><span>Nome para o cliente</span><input name="tradeName" required /></label>
+              <label className="field"><span>CNPJ</span><input name="cnpj" required inputMode="numeric" /></label>
+              <label className="field"><span>Código do estabelecimento</span><input name="establishmentCode" required minLength={3} maxLength={20} /></label>
+              <label className="field"><span>Responsável</span><input name="adminName" required /></label>
+              <label className="field"><span>E-mail de acesso</span><input name="email" type="email" required /></label>
+              <label className="field"><span>Celular com DDD</span><input name="phone" required inputMode="tel" /></label>
+              <label className="field"><span>Parcelas sem juros</span>
+                <select value={installments} onChange={(event) => setInstallments(Number(event.target.value))}>
+                  {(offer?.plans.length ? offer.plans : [{ count: 12, installmentCents: 0, lastInstallmentCents: 0, annualCents: 0 }]).map((item) => (
+                    <option key={item.count} value={item.count}>{item.count}x{item.installmentCents ? ` de ${money(item.installmentCents)}` : ""}</option>
+                  ))}
+                </select>
               </label>
-
-              <div className="os-header-grid">
-                <label className="field">
-                  <span>Seu Nome Completo</span>
-                  <input
-                    required
-                    value={adminName}
-                    onChange={(e) => setAdminName(e.target.value)}
-                    placeholder="Nome do responsável"
-                  />
-                </label>
-
-                <label className="field">
-                  <span>CNPJ (opcional agora)</span>
-                  <input
-                    inputMode="numeric"
-                    value={cnpj}
-                    onChange={(e) => setCnpj(e.target.value)}
-                    placeholder="00.000.000/0001-00"
-                  />
-                </label>
-              </div>
-
-              <div className="os-header-grid">
-                <label className="field">
-                  <span>E-mail de Acesso (Login)</span>
-                  <input
-                    required
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="voce@seuatelie.com.br"
-                  />
-                </label>
-
-                <label className="field">
-                  <span>Celular / WhatsApp com DDD</span>
-                  <input
-                    required
-                    inputMode="tel"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="(11) 99999-9999"
-                  />
-                </label>
-              </div>
-
-              <div className="os-header-grid">
-                <label className="field">
-                  <span>Crie sua Senha</span>
-                  <div className="password-field">
-                    <input
-                      required
-                      minLength={8}
-                      type={passwordVisible ? "text" : "password"}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Mínimo de 8 caracteres"
-                    />
-                    <button
-                      className="button-ghost password-field__toggle"
-                      onClick={() => setPasswordVisible((v) => !v)}
-                      type="button"
-                    >
-                      {passwordVisible ? "Ocultar" : "Mostrar"}
-                    </button>
-                  </div>
-                </label>
-
-                <label className="field">
-                  <span>Confirme a Senha</span>
-                  <input
-                    required
-                    minLength={8}
-                    type={passwordVisible ? "text" : "password"}
-                    value={passwordConfirm}
-                    onChange={(e) => setPasswordConfirm(e.target.value)}
-                    placeholder="Repita a senha"
-                  />
-                </label>
-              </div>
-
-              <div className="button-row" style={{ justifyContent: "space-between", alignItems: "center" }}>
-                <Link className="button-secondary" href="/login">
-                  Já tenho conta (Ir para Login)
-                </Link>
-                <button className="button" disabled={submitting} type="submit">
-                  {submitting ? "Enviando código…" : "Receber Token por E-mail →"}
-                </button>
-              </div>
-            </form>
-          ) : null}
-
-          {step === "verify" ? (
-            <form className="form-grid" onSubmit={handleVerifyToken}>
-              {emailNotice ? (
-                <div className="workspace-flash workspace-flash--ok">
-                  <p>{emailNotice}</p>
-                </div>
-              ) : null}
-
-              {homologCodePreview ? (
-                <div className="workspace-flash workspace-flash--warning">
-                  <p>
-                    <strong>Modo Homologação (Token de Teste):</strong> use o código{" "}
-                    <strong style={{ fontSize: 18, letterSpacing: "0.08em" }}>{homologCodePreview}</strong> para validar agora.
-                  </p>
-                </div>
-              ) : null}
-
-              <label className="field">
-                <span>Código de 6 dígitos enviado para {email}</span>
-                <input
-                  required
-                  inputMode="numeric"
-                  maxLength={6}
-                  value={verificationCode}
-                  onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                  placeholder="000000"
-                  style={{ fontSize: 22, fontWeight: 800, letterSpacing: "0.2em", textAlign: "center" }}
-                />
-              </label>
-
-              <div className="button-row" style={{ justifyContent: "space-between", alignItems: "center" }}>
-                <button
-                  className="button-secondary"
-                  disabled={submitting}
-                  onClick={() => {
-                    setStep("form");
-                    setError(null);
-                  }}
-                  type="button"
-                >
-                  ← Voltar e corrigir dados
-                </button>
-                <button className="button" disabled={submitting || verificationCode.length < 6} type="submit">
-                  {submitting ? "Criando sua conta…" : "Confirmar Token e Criar Conta ✓"}
-                </button>
-              </div>
-            </form>
-          ) : null}
-
-          {step === "done" && provisionedInfo ? (
-            <div className="form-grid">
-              <div className="workspace-flash workspace-flash--ok">
-                <p>
-                  ✓ Conta <strong>{provisionedInfo.companyName}</strong> ({provisionedInfo.tenantCode}) criada e isolada com sucesso!
-                </p>
-              </div>
-
-              <div className="os-box" style={{ display: "grid", gap: 6 }}>
-                <span className="os-box__title">Resumo do seu novo ambiente</span>
-                <p className="table-subtle" style={{ marginTop: 0 }}>
-                  • <strong>Empresa:</strong> {provisionedInfo.companyName}
-                </p>
-                <p className="table-subtle" style={{ marginTop: 0 }}>
-                  • <strong>Filial Padrão:</strong> Matriz (já configurada)
-                </p>
-                <p className="table-subtle" style={{ marginTop: 0 }}>
-                  • <strong>Login Administrador:</strong> {provisionedInfo.email}
-                </p>
-              </div>
-
-              <div className="button-row" style={{ justifyContent: "flex-end" }}>
-                <button className="button" disabled={submitting} onClick={() => void handleEnterNewAccount()} type="button">
-                  {submitting ? "Entrando na sua conta…" : "Entrar na Minha Nova Conta Agora →"}
-                </button>
-              </div>
             </div>
-          ) : null}
-        </div>
-      </section>
+            <h2>Cartão de crédito</h2>
+            <div className="os-header-grid">
+              <label className="field"><span>Nome impresso</span><input name="holderName" required autoComplete="cc-name" /></label>
+              <label className="field"><span>CPF do titular</span><input name="holderCpf" required inputMode="numeric" /></label>
+              <label className="field"><span>Número do cartão</span><input name="cardNumber" required inputMode="numeric" autoComplete="cc-number" /></label>
+              <label className="field"><span>Mês</span><input name="expiryMonth" required inputMode="numeric" placeholder="MM" maxLength={2} /></label>
+              <label className="field"><span>Ano</span><input name="expiryYear" required inputMode="numeric" placeholder="AAAA" maxLength={4} /></label>
+              <label className="field"><span>Código</span><input name="cvv" required inputMode="numeric" autoComplete="cc-csc" maxLength={4} /></label>
+              <label className="field"><span>CEP do titular</span><input name="postalCode" required inputMode="numeric" /></label>
+              <label className="field"><span>Número do endereço</span><input name="addressNumber" required /></label>
+            </div>
+            <label className="field">
+              <span>Contrato</span>
+              <input type="checkbox" checked={accepted} onChange={(event) => setAccepted(event.target.checked)} />
+              Aceito os 30 dias grátis com o cartão vinculado, e o contrato de 12 meses quando eu clicar em Pagar. A renovação usa o menor índice entre IPCA e IGP-M. A cobrança é da BPI Governança, na ASAAS.
+            </label>
+            <div className="button-row">
+              <Link className="button-secondary" href="/login">Já tenho conta</Link>
+              <button className="button" disabled={submitting || !offer?.ready || !accepted} type="submit">
+                {submitting ? "Vinculando o cartão…" : offer?.ready ? "Começar os 30 dias grátis" : "Aguardando a cobrança ASAAS"}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
     </div>
   );
 }

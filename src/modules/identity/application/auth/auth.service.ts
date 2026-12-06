@@ -1,5 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
+import { DataSource } from 'typeorm';
+import { assertSaasTenantOpen } from 'src/modules/company/application/company/saas-access';
 import { AuditService } from 'src/modules/audit/application/audit/audit.service';
 import { AuthorizationService, EffectiveAccessResult } from 'src/modules/authorization/application/authorization/authorization.service';
 import { BranchService } from 'src/modules/branch/application/branch/branch.service';
@@ -65,6 +67,8 @@ export class AuthService {
     private readonly firstAccessTokenRepository: FirstAccessTokenRepository,
     @Inject(EmailSettingsService)
     private readonly emailSettingsService: EmailSettingsService,
+    @Inject(DataSource)
+    private readonly dataSource: DataSource,
   ) {}
 
   private readonly resetHits = new Map<string, number[]>();
@@ -110,6 +114,8 @@ export class AuthService {
       await this.recordLoginFailure(normalizedEmail, matchingUsers[0]?.id ?? null, matchingUsers[0]?.tenantId ?? null);
       throw new AuthenticationFailedError();
     }
+
+    await assertSaasTenantOpen(this.dataSource, activeCompany.tenantId);
 
     const effectiveAccess = await this.authorizationService.getEffectiveAccessForUser(activeCompany.tenantId, activeCompany.userId);
     const restoredBranchId =
@@ -196,6 +202,8 @@ export class AuthService {
       await this.revokeRefreshSession(session, payload.sub);
       throw new AuthenticationFailedError('Refresh token is not active.');
     }
+
+    await assertSaasTenantOpen(this.dataSource, payload.tenantId);
 
     const effectiveAccess = await this.authorizationService.getEffectiveAccessForUser(payload.tenantId, payload.sub);
     const issuedTokens = await this.tokenFactoryService.issueTokens(

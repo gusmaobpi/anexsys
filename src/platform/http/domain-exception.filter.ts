@@ -9,6 +9,7 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
+import { SubscriptionPausedError } from 'src/modules/company/application/company/saas-access';
 import { AuthenticationFailedError } from 'src/shared/errors/authentication-failed.error';
 import { DomainValidationError } from 'src/shared/errors/domain-validation.error';
 import { EntityNotFoundError } from 'src/shared/errors/entity-not-found.error';
@@ -42,6 +43,15 @@ export class DomainExceptionFilter implements ExceptionFilter {
 
     if (exception instanceof EntityNotFoundError || exception instanceof NotFoundException) {
       response.status(HttpStatus.NOT_FOUND).json({ message: this.localize(exception.message) });
+      return;
+    }
+
+    if (exception instanceof SubscriptionPausedError) {
+      response.status(HttpStatus.FORBIDDEN).json({
+        code: exception.code,
+        message: exception.message,
+        establishmentCode: exception.establishmentCode,
+      });
       return;
     }
 

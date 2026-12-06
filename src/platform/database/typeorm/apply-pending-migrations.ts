@@ -49,6 +49,8 @@ import { StockModule1760000070000 } from './migrations/1760000070000-stock-modul
 import { CnpjProfile1760000071000 } from './migrations/1760000071000-cnpj-profile';
 import { FinanceLedger1760000072000 } from './migrations/1760000072000-finance-ledger';
 import { FinanceReconciliation1760000073000 } from './migrations/1760000073000-finance-reconciliation';
+import { SaasCheckout1760000074000 } from './migrations/1760000074000-saas-checkout';
+import { SaasTrial1760000075000 } from './migrations/1760000075000-saas-trial';
 
 export async function applyPendingMigrations(dataSource: DataSource): Promise<void> {
   if (typeof dataSource.runMigrations === 'function') {
@@ -87,6 +89,8 @@ export async function ensureAtelierOsSchema(dataSource: DataSource): Promise<voi
       await new CnpjProfile1760000071000().up(queryRunner);
       await new FinanceLedger1760000072000().up(queryRunner);
       await new FinanceReconciliation1760000073000().up(queryRunner);
+      await new SaasCheckout1760000074000().up(queryRunner);
+      await new SaasTrial1760000075000().up(queryRunner);
       await new DashboardParameters1760000057000().up(queryRunner);
       await new IntegrationRuns1760000059000().up(queryRunner);
       await new PaymentMachineWait1760000049000().up(queryRunner);

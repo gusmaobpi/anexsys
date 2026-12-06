@@ -85,8 +85,9 @@ import { patchPostgresQueryRunnerForRls } from './platform/tenancy/tenant-rls.pa
         reflector: Reflector,
         tokenFactoryService: TokenFactoryService,
         authorizationService: AuthorizationService,
-      ) => new JwtAuthGuard(reflector, tokenFactoryService, authorizationService),
-      inject: [Reflector, TokenFactoryService, AuthorizationService],
+        dataSource: DataSource,
+      ) => new JwtAuthGuard(reflector, tokenFactoryService, authorizationService, dataSource),
+      inject: [Reflector, TokenFactoryService, AuthorizationService, DataSource],
     },
     {
       provide: APP_GUARD,

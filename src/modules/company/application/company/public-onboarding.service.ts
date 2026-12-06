@@ -238,6 +238,80 @@ export class PublicOnboardingService {
     });
   }
 
+  async openPurchasedAccount(input: {
+    legalName: string;
+    tradeName: string;
+    cnpj: string;
+    adminName: string;
+    email: string;
+    phone: string;
+    establishmentCode: string;
+    temporaryPassword: string;
+  }) {
+    const salt = randomBytes(16).toString('hex');
+    const derived = (await scrypt(input.temporaryPassword, salt, 64)) as Buffer;
+    const passwordHash = `${salt}:${derived.toString('hex')}`;
+    return TenantContext.run({ tenantId: null, bypass: true }, async () => {
+      const actorUserId = randomUUID();
+      const { tenant, company } = await this.tenantProvisioningService.provisionNewAccount({
+        code: input.establishmentCode,
+        legalName: input.legalName,
+        displayName: input.tradeName,
+        cnpj: input.cnpj,
+        actorUserId,
+      });
+      const branches = await this.branchService.listByTenant(tenant.id);
+      const defaultBranchId = branches[0]?.id ?? null;
+      await this.dataSource.query(
+        `INSERT INTO user_identities (
+           id, tenant_id, default_branch_id, email, display_name, status,
+           is_deleted, created_by, updated_by
+         )
+         VALUES ($1, $2, $3, $4, $5, 'active', false, $1, $1)`,
+        [actorUserId, tenant.id, defaultBranchId, input.email, input.adminName],
+      );
+      await this.dataSource.query(
+        `INSERT INTO user_credentials (
+           id, tenant_id, user_id, password_hash, password_algorithm,
+           password_updated_at, must_rotate_password, created_by, updated_by
+         )
+         VALUES ($1, $2, $3, $4, 'scrypt', now(), false, $3, $3)`,
+        [randomUUID(), tenant.id, actorUserId, passwordHash],
+      );
+      const managerRole = await this.roleRepository.findByTenantAndCode(tenant.id, 'GERENTE');
+      if (managerRole) {
+        await this.userRoleAssignmentRepository.save(
+          this.userRoleAssignmentRepository.create({
+            id: randomUUID(),
+            tenantId: tenant.id,
+            userId: actorUserId,
+            roleId: managerRole.id,
+            assignedBranchId: defaultBranchId,
+            grantsAllBranches: true,
+            assignedAt: new Date(),
+            revokedAt: null,
+            createdBy: actorUserId,
+            updatedBy: actorUserId,
+          }),
+        );
+      }
+      if (defaultBranchId) {
+        await this.userBranchScopeRepository.save(
+          this.userBranchScopeRepository.create({
+            id: randomUUID(),
+            tenantId: tenant.id,
+            userId: actorUserId,
+            branchId: defaultBranchId,
+            scopeType: BranchScopeType.ADMIN,
+            createdBy: actorUserId,
+            updatedBy: actorUserId,
+          }),
+        );
+      }
+      return { tenantId: tenant.id, tenantCode: tenant.code, companyName: company.legalName };
+    });
+  }
+
   private generateTenantCode(companyName: string): string {
     const cleanPrefix = companyName
       .normalize('NFD')

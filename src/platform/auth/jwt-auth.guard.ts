@@ -15,6 +15,8 @@ import {
   resolveBranchId,
   resolveTenantId,
 } from 'src/platform/http/request-context';
+import { DataSource } from 'typeorm';
+import { assertSaasTenantOpen } from 'src/modules/company/application/company/saas-access';
 import { TokenFactoryService } from './token-factory.service';
 import { IS_PUBLIC_KEY, isPublicExecutionContext } from './public.decorator';
 import type { EffectiveAccessResult } from 'src/modules/authorization/application/authorization/authorization.service';
@@ -47,6 +49,8 @@ export class JwtAuthGuard implements CanActivate {
     private readonly tokenFactoryService: TokenFactoryService,
     @Inject(AuthorizationService)
     private readonly authorizationService: AuthorizationService,
+    @Inject(DataSource)
+    private readonly dataSource: DataSource,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -77,6 +81,8 @@ export class JwtAuthGuard implements CanActivate {
     if (!tokenTenantId || !payload.sub) {
       throw new UnauthorizedException('JWT access token is invalid.');
     }
+
+    await assertSaasTenantOpen(this.dataSource, tokenTenantId);
 
     const effectiveAccess = await cachedEffectiveAccess(
       (tenantId, userId) => this.authorizationService.getEffectiveAccessForUser(tenantId, userId),

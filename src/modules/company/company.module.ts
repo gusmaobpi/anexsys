@@ -10,6 +10,7 @@ import { BranchHoursService } from './application/company/branch-hours.service';
 import { CompanyService } from './application/company/company.service';
 import { IsolationReportService } from './application/company/isolation-report.service';
 import { PublicOnboardingService } from './application/company/public-onboarding.service';
+import { SaasCheckoutService } from './application/company/saas-checkout.service';
 import { TenantProvisioningService } from './application/company/tenant-provisioning.service';
 import { CompaniesController } from './http/companies.controller';
 import { IsolationReportController } from './http/isolation-report.controller';
@@ -38,6 +39,7 @@ import { TenantModuleRepository } from './infrastructure/persistence/repositorie
     BranchHoursService,
     TenantProvisioningService,
     PublicOnboardingService,
+    SaasCheckoutService,
     IsolationReportService,
     CompanyRepository,
     BranchOperatingHoursRepository,
