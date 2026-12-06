@@ -2,6 +2,7 @@
 
 import { useWorkspaceRegistration } from "@/components/app-shell/workspace-manager";
 import { DashboardAlertLists, useDashboardHome } from "@/components/app-shell/dashboard-alerts";
+import { ExpeditionRoom } from "@/components/production/expedition-room";
 import { SewingRoomBoard } from "@/components/production/sewing-room-board";
 import { osStatusLabel } from "@/components/service-orders/os-list";
 import { formatOsMoney } from "@/components/service-orders/service-order-workspace-view-model";
@@ -153,7 +154,10 @@ export function DashboardWorkspace() {
             )}
           </article>
 
-          <SewingRoomBoard mode="embed" />
+          <div className="sala-launch-row">
+            <SewingRoomBoard mode="embed" />
+            <ExpeditionRoom mode="embed" />
+          </div>
 
           <section className="card-grid">
             <article className="mini-card">

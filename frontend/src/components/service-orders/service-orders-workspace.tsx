@@ -1085,6 +1085,13 @@ export function ServiceOrdersWorkspace() {
         await loadOrders(isListWorkspace ? undefined : delivered.serviceOrder.id);
         const method = pickupMethodLabel(delivered.pickup?.method) ?? "atendente";
         const partial = delivered.serviceOrder.status === "ready_for_pickup" || delivered.pickup?.partial;
+        const branchId = session?.activeBranchId;
+        if (branchId) {
+          void apiJson(`/dashboard/expedition-board/calls/${selectedOrder.id}/close?branchId=${branchId}`, {
+            method: "POST",
+            body: JSON.stringify({ reason: "delivered" }),
+          }).catch(() => undefined);
+        }
         setMessage(
           partial
             ? `Retirada parcial da OS ${delivered.serviceOrder.orderNo}. A mãe não fica Retirado enquanto a refação no balcão estiver aberta.`
@@ -1096,7 +1103,49 @@ export function ServiceOrdersWorkspace() {
         setSaving(false);
       }
     },
-    [apiJson, canWrite, isListWorkspace, loadOrders, selectedOrder],
+    [apiJson, canWrite, isListWorkspace, loadOrders, selectedOrder, session?.activeBranchId],
+  );
+
+  const callExpedition = useCallback(
+    async (row: { id: string; orderNo: string }) => {
+      const branchId = session?.activeBranchId;
+      if (!canWrite || !branchId) return;
+      setSaving(true);
+      setMessage(null);
+      try {
+        await apiJson(`/dashboard/expedition-board/calls?branchId=${branchId}`, {
+          method: "POST",
+          body: JSON.stringify({ serviceOrderId: row.id }),
+        });
+        setMessage(`Expedição chamada para a OS ${row.orderNo}. O sino está na sala da expedição.`);
+      } catch (error) {
+        setMessage(formatWorkspaceMessage(error, "A expedição não foi chamada."));
+      } finally {
+        setSaving(false);
+      }
+    },
+    [apiJson, canWrite, session?.activeBranchId],
+  );
+
+  const closeExpeditionCall = useCallback(
+    async (row: { id: string; orderNo: string }) => {
+      const branchId = session?.activeBranchId;
+      if (!canWrite || !branchId) return;
+      setSaving(true);
+      setMessage(null);
+      try {
+        const result = await apiJson<{ closed: boolean }>(`/dashboard/expedition-board/calls/${row.id}/close?branchId=${branchId}`, {
+          method: "POST",
+          body: JSON.stringify({ reason: "cancelled" }),
+        });
+        setMessage(result.closed ? `Chamado da OS ${row.orderNo} encerrado.` : `A OS ${row.orderNo} não tinha chamado aberto.`);
+      } catch (error) {
+        setMessage(formatWorkspaceMessage(error, "O chamado não foi encerrado."));
+      } finally {
+        setSaving(false);
+      }
+    },
+    [apiJson, canWrite, session?.activeBranchId],
   );
 
   const handleCompleteApproval = useCallback(
@@ -1304,6 +1353,20 @@ export function ServiceOrdersWorkspace() {
       ...(row.status === "ready_for_pickup" && canWrite
         ? [
             {
+              id: "call-expedition",
+              label: "Chamar expedição",
+              onSelect: () => {
+                void callExpedition(row);
+              },
+            },
+            {
+              id: "close-expedition",
+              label: "Encerrar chamado",
+              onSelect: () => {
+                void closeExpeditionCall(row);
+              },
+            },
+            {
               id: "deliver",
               label: "Retirada",
               onSelect: () => {
@@ -1363,8 +1426,10 @@ export function ServiceOrdersWorkspace() {
     [
       apiJson,
       canReadProduction,
+      callExpedition,
       canWrite,
       canWriteProduction,
+      closeExpeditionCall,
       canWriteProof,
       handleProofAction,
       isMobile,
@@ -3628,6 +3693,16 @@ export function ServiceOrdersWorkspace() {
                       type="button"
                     >
                       Aprovação
+                    </button>
+                  ) : null}
+                  {selectedOrder?.status === "ready_for_pickup" && canWrite ? (
+                    <button
+                      className="button-secondary"
+                      disabled={saving}
+                      onClick={() => void callExpedition(selectedOrder)}
+                      type="button"
+                    >
+                      Chamar expedição
                     </button>
                   ) : null}
                   {selectedOrder?.status === "ready_for_pickup" && canWrite ? (

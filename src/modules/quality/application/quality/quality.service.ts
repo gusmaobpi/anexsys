@@ -1,4 +1,5 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import { ExpeditionBoardService } from 'src/modules/dashboard/application/expedition-board.service';
 import { randomUUID } from 'crypto';
 import { AuditService } from 'src/modules/audit/application/audit/audit.service';
 import { BranchService } from 'src/modules/branch/application/branch/branch.service';
@@ -63,6 +64,9 @@ export class QualityService {
     private readonly reworkService: ReworkService,
     @Inject(WarrantyService)
     private readonly warrantyService: WarrantyService,
+    @Optional()
+    @Inject(ExpeditionBoardService)
+    private readonly expeditionBoardService?: ExpeditionBoardService,
   ) {}
 
   async searchRecords(tenantId: string, filters: SearchQualityRecordsDto & { accessibleBranchIds: string[] }) {
@@ -297,6 +301,8 @@ export class QualityService {
     accessibleBranchIds: string[],
     decision: 'approved' | 'rejected',
     reason?: string | null,
+    shelf?: string | null,
+    row?: string | null,
   ) {
     let built = await this.buildReview(tenantId, serviceOrderId, accessibleBranchIds);
     if (built.review.phase === 'rework_issued') {
@@ -346,7 +352,11 @@ export class QualityService {
 
     const afterDecision = await this.buildReview(tenantId, serviceOrderId, accessibleBranchIds);
     if (currentRoundFinished(afterDecision.review.items.filter((row) => row.inCurrentRound))) {
-      return this.completeRound(tenantId, serviceOrderId, actorUserId, accessibleBranchIds);
+      const finished = await this.completeRound(tenantId, serviceOrderId, actorUserId, accessibleBranchIds);
+      if (finished.review.phase === 'ready') {
+        await this.expeditionBoardService?.placeShelf(tenantId, serviceOrderId, actorUserId, shelf, row);
+      }
+      return finished;
     }
     return { review: afterDecision.review, printView: null as null, issuedRework: false };
   }

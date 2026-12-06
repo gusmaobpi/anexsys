@@ -3593,6 +3593,13 @@ textarea {
   background: #12100e;
 }
 
+.sala-launch-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
 .sala-launch {
   justify-self: start;
   width: fit-content;
@@ -4099,10 +4106,209 @@ textarea {
   }
 }
 
+.sala--expedition {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.exp-stage {
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  gap: 18px;
+  align-content: start;
+  padding: 4px 28px 20px;
+}
+
+.exp-call {
+  display: grid;
+  gap: 14px;
+  padding: 22px 24px 18px;
+  border-radius: 22px;
+  background: linear-gradient(180deg, rgba(215, 181, 109, 0.18), rgba(215, 181, 109, 0.05));
+  box-shadow: inset 0 0 0 1px rgba(215, 181, 109, 0.4);
+}
+
+.exp-call--hero {
+  animation: exp-call-pulse 1.4s ease-in-out infinite;
+}
+
+.exp-call__bags {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 18px;
+}
+
+.exp-call__bags strong {
+  display: block;
+  font-size: clamp(36px, 5vw, 72px);
+  line-height: 0.92;
+  letter-spacing: -0.04em;
+}
+
+.exp-call__bags span,
+.exp-call__bags em,
+.exp-row em {
+  display: block;
+  font-style: normal;
+}
+
+.exp-call__bags em,
+.exp-row em {
+  color: var(--sala-brass);
+}
+
+.exp-call__bags em {
+  margin-top: 6px;
+  font-size: 22px;
+}
+
+.exp-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  align-items: start;
+}
+
+.exp-column {
+  display: grid;
+  gap: 10px;
+}
+
+.exp-column > .sala__kicker {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.exp-list {
+  display: grid;
+  gap: 10px;
+}
+
+.exp-row {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(246, 241, 232, 0.04);
+  box-shadow: inset 3px 0 0 var(--sala-clear);
+}
+
+.exp-column--overdue .exp-row {
+  box-shadow: inset 3px 0 0 var(--sala-late);
+}
+
+.exp-row header,
+.exp-row p,
+.exp-note {
+  margin: 0;
+}
+
+.exp-row header {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.exp-row header span,
+.exp-row p,
+.exp-call__bags span {
+  color: var(--sala-muted);
+}
+
+.exp-row ul,
+.exp-call ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.exp-row li,
+.exp-call li {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 8px;
+}
+
+.exp-row li span,
+.exp-call li span {
+  color: var(--sala-faint);
+}
+
+.exp-row li small,
+.exp-call li small,
+.exp-note {
+  display: block;
+  color: var(--sala-soon);
+}
+
+.exp-bell {
+  animation: sala-pulse 1.4s ease-in-out infinite;
+}
+
+.exp-shelf {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(18, 16, 14, 0.55);
+}
+
+.exp-shelf form {
+  width: min(440px, 100%);
+  display: grid;
+  gap: 12px;
+  padding: 22px;
+  border-radius: 18px;
+  background: #f7f3ea;
+  color: #1c1916;
+}
+
+.exp-shelf h3,
+.exp-shelf p {
+  margin: 0;
+}
+
+.exp-shelf label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.exp-shelf input {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid #d9d0c2;
+  border-radius: 10px;
+  background: white;
+  color: #1c1916;
+}
+
+@keyframes exp-call-pulse {
+  0%, 100% { box-shadow: inset 0 0 0 1px rgba(215, 181, 109, 0.45); }
+  50% { box-shadow: inset 0 0 0 1px rgba(215, 181, 109, 0.95), 0 0 32px rgba(215, 181, 109, 0.28); }
+}
+
+@media (max-width: 900px) {
+  .exp-columns {
+    grid-template-columns: 1fr;
+  }
+
+  .exp-stage {
+    padding: 4px 16px 20px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sala__live i,
   .sala-card--pulse,
-  .sala-line--blink em span {
+  .sala-line--blink em span,
+  .exp-call--hero,
+  .exp-bell {
     animation: none;
   }
 }

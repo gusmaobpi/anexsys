@@ -75,6 +75,9 @@ export function QualityWorkspace() {
   const [review, setReview] = useState<QualityReview | null>(null);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
+  const [shelfPrompt, setShelfPrompt] = useState<string | null>(null);
+  const [shelf, setShelf] = useState("");
+  const [rowCode, setRowCode] = useState("");
   const companyName = session?.companies.find((company) => company.tenantId === session?.tenantId)?.displayName ?? "ANEXSYS";
 
   const selected = useMemo(
@@ -209,23 +212,47 @@ export function QualityWorkspace() {
     [companyName],
   );
 
-  async function decide(itemId: string, decision: "approved" | "rejected", reason?: string) {
+  function releasesBag(itemId: string) {
+    if (!review) return false;
+    const current = review.items.filter((item) => item.inCurrentRound);
+    return current.length > 0 && current.every((item) => (item.id === itemId ? item.canDecide : item.decision === "approved"));
+  }
+
+  function requestApprove(itemId: string) {
+    if (releasesBag(itemId)) {
+      setShelf("");
+      setRowCode("");
+      setShelfPrompt(itemId);
+      return;
+    }
+    void decide(itemId, "approved");
+  }
+
+  async function decide(itemId: string, decision: "approved" | "rejected", reason?: string, place?: { shelf?: string; row?: string }) {
     if (!review) return;
     setSaving(true);
     setMessage(null);
     try {
       const result = await apiJson<DecideResponse>(`/quality-reviews/${review.serviceOrder.id}/items/${itemId}`, {
         method: "POST",
-        body: JSON.stringify({ decision, reason }),
+        body: JSON.stringify({ decision, reason, shelf: place?.shelf, row: place?.row }),
       });
       setReview(result.review);
       setRejectingId(null);
       setRejectReason("");
+      setShelfPrompt(null);
       printReworkIfNeeded(result);
       if (result.issuedRework) {
         setMessage("Peças reprovadas voltaram para a esteira. A OP de refação foi enviada para impressão. A OS original permanece em Controle de qualidade.");
       } else if (result.review.phase === "ready") {
-        setMessage("Todas as peças foram aprovadas. A OS foi para Pronto para retirada.");
+        const shelfName = place?.shelf?.trim();
+        const rowName = place?.row?.trim();
+        const placeLabel = [shelfName ? `prateleira ${shelfName}` : "", rowName ? `fila ${rowName}` : ""].filter(Boolean).join(", ");
+        setMessage(
+          placeLabel
+            ? `Todas as peças foram aprovadas. A OS foi para Pronto para retirada, na ${placeLabel}.`
+            : "Todas as peças foram aprovadas. A OS foi para Pronto para retirada.",
+        );
       }
       await loadList();
     } catch (error) {
@@ -412,7 +439,7 @@ export function QualityWorkspace() {
                             <button
                               className="button qc-approve"
                               disabled={saving}
-                              onClick={() => void decide(item.id, "approved")}
+                              onClick={() => requestApprove(item.id)}
                               type="button"
                             >
                               Aprovado
@@ -463,6 +490,39 @@ export function QualityWorkspace() {
             </table>
           </div>
         </article>
+      ) : null}
+      {shelfPrompt && review ? (
+        <div className="exp-shelf" role="dialog" aria-labelledby="exp-shelf-title">
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void decide(shelfPrompt, "approved", undefined, { shelf: shelf.trim(), row: rowCode.trim() });
+            }}
+          >
+            <p className="sala__kicker">Pronto para retirada</p>
+            <h3 id="exp-shelf-title">Onde a sacola {review.serviceOrder.orderNo} vai ficar</h3>
+            <p>A última aprovação libera esta sacola para a expedição.</p>
+            <label>
+              Prateleira
+              <input maxLength={50} value={shelf} onChange={(event) => setShelf(event.target.value)} />
+            </label>
+            <label>
+              Fila
+              <input maxLength={50} value={rowCode} onChange={(event) => setRowCode(event.target.value)} />
+            </label>
+            <div className="button-row">
+              <button className="button" disabled={saving || (!shelf.trim() && !rowCode.trim())} type="submit">
+                Guardar e aprovar
+              </button>
+              <button className="button-secondary" disabled={saving} onClick={() => void decide(shelfPrompt, "approved")} type="button">
+                Sem lugar
+              </button>
+              <button className="button-ghost" disabled={saving} onClick={() => setShelfPrompt(null)} type="button">
+                Voltar
+              </button>
+            </div>
+          </form>
+        </div>
       ) : null}
     </>
   );

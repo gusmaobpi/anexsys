@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Inject, Param, ParseUUIDPipe, Post, Query, UnauthorizedException } from '@nestjs/common';
-import { IsIn, IsOptional, IsString } from 'class-validator';
+import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 import { ServiceOrderService } from 'src/modules/service-orders/application/service-order/service-order.service';
 import { Permissions } from 'src/platform/auth/permissions.decorator';
 import { PlatformRequest } from 'src/platform/http/request-context';
@@ -13,6 +13,16 @@ class QualityItemDecisionBody {
   @IsOptional()
   @IsString()
   reason?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  shelf?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  row?: string;
 }
 
 @Controller('quality-reviews')
@@ -73,6 +83,8 @@ export class QualityReviewsController {
       principal.effectiveBranchIds,
       body.decision,
       body.reason,
+      body.shelf,
+      body.row,
     );
   }
 

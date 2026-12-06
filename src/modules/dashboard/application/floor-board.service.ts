@@ -105,7 +105,7 @@ export class FloorBoardService {
     await this.dataSource.query(
       `UPDATE floor_display_codes
           SET code_value = $3, updated_at = now(), updated_by = $4
-        WHERE tenant_id = $1 AND branch_id = $2`,
+        WHERE tenant_id = $1 AND branch_id = $2 AND purpose = 'sewing'`,
       [tenantId, branchId, code, actorUserId],
     );
     return { displayCode: code };
@@ -435,19 +435,23 @@ export class FloorBoardService {
 
   private async ensureCode(tenantId: string, branchId: string, actorUserId: string) {
     const existing = await this.dataSource.query(
-      `SELECT code_value AS "code" FROM floor_display_codes WHERE tenant_id = $1 AND branch_id = $2`,
+      `SELECT code_value AS "code"
+         FROM floor_display_codes
+        WHERE tenant_id = $1 AND branch_id = $2 AND purpose = 'sewing'`,
       [tenantId, branchId],
     );
     if (existing[0]?.code) return String(existing[0].code);
     const code = randomUUID();
     await this.dataSource.query(
-      `INSERT INTO floor_display_codes (id, tenant_id, branch_id, code_value, created_by, updated_by)
-       VALUES ($1, $2, $3, $4, $5, $5)
-       ON CONFLICT (branch_id) DO NOTHING`,
+      `INSERT INTO floor_display_codes (id, tenant_id, branch_id, purpose, code_value, created_by, updated_by)
+       VALUES ($1, $2, $3, 'sewing', $4, $5, $5)
+       ON CONFLICT (branch_id, purpose) DO NOTHING`,
       [randomUUID(), tenantId, branchId, code, actorUserId],
     );
     const stored = await this.dataSource.query(
-      `SELECT code_value AS "code" FROM floor_display_codes WHERE tenant_id = $1 AND branch_id = $2`,
+      `SELECT code_value AS "code"
+         FROM floor_display_codes
+        WHERE tenant_id = $1 AND branch_id = $2 AND purpose = 'sewing'`,
       [tenantId, branchId],
     );
     return String(stored[0]?.code ?? code);
@@ -457,7 +461,7 @@ export class FloorBoardService {
     const rows = await this.dataSource.query(
       `SELECT tenant_id AS "tenantId", branch_id AS "branchId", code_value AS "code"
          FROM floor_display_codes
-        WHERE code_value = $1`,
+        WHERE code_value = $1 AND purpose = 'sewing'`,
       [code],
     );
     return (rows[0] as { tenantId: string; branchId: string; code: string } | undefined) ?? null;

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { DashboardModule } from 'src/modules/dashboard/dashboard.module';
 import { AuditModule } from 'src/modules/audit/audit.module';
 import { BranchModule } from 'src/modules/branch/branch.module';
 import { ProductionOrdersModule } from 'src/modules/production-orders/production-orders.module';
@@ -26,6 +27,7 @@ import { QualityRecordRepository } from './infrastructure/persistence/repositori
     ServiceOrdersModule,
     ReworkModule,
     WarrantyModule,
+    DashboardModule,
   ],
   controllers: [QualityRecordsController, ProductionOrderQualityController, CustomerRejectionsController, QualityReviewsController],
   providers: [QualityService, QualityRecordRepository, CustomerRejectionRepository],
