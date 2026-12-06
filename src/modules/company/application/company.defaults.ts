@@ -115,6 +115,7 @@ export const ATELIER_ROLES = [
       'finance.ap.write',
       'finance.settle',
       'finance.reconcile',
+      'finance.statement.import',
       'purchase.quote',
       'purchase.approve',
       'purchase.fulfill',

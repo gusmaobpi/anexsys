@@ -7,6 +7,7 @@ import { IdentityModule } from 'src/modules/identity/identity.module';
 import { ServiceOrdersModule } from 'src/modules/service-orders/service-orders.module';
 import { TenantModule } from 'src/modules/tenant/tenant.module';
 import { FinanceLedger } from './application/finance/finance-ledger';
+import { FinanceReconciliation } from './application/finance/finance-reconciliation';
 import { FinanceService } from './application/finance/finance.service';
 import { PaymentChargeService } from './application/finance/payment-charge.service';
 import { PaymentParametersService } from './application/finance/payment-parameters.service';
@@ -15,6 +16,7 @@ import { PaymentProviderRegistry } from './application/finance/payment-provider-
 import { PaymentTerminalsService } from './application/finance/payment-terminals.service';
 import { CashflowController } from './http/cashflow.controller';
 import { FinanceLedgerController } from './http/finance-ledger.controller';
+import { FinanceReconciliationController } from './http/finance-reconciliation.controller';
 import { PublicPurchaseQuoteController } from './http/public-purchase-quote.controller';
 import { FinancialExceptionsController } from './http/financial-exceptions.controller';
 import { PaymentParametersController } from './http/payment-parameters.controller';
@@ -36,8 +38,8 @@ import { CieloOrderManagerAdapter } from './infrastructure/providers/cielo-order
 
 @Module({
   imports: [TypeOrmModule.forFeature([PaymentRecordEntity, PartialPaymentEntity, FinancialExceptionEntity, PaymentProviderConfigEntity, PaymentTerminalEntity]), AuditModule, TenantModule, BranchModule, CompanyModule, IdentityModule, ServiceOrdersModule],
-  controllers: [PaymentsController, FinancialExceptionsController, CashflowController, ServiceOrderFinanceController, PaymentProviderConfigsController, PaymentTerminalsController, PaymentParametersController, FinanceLedgerController, PublicPurchaseQuoteController],
-  providers: [FinanceService, FinanceLedger, PaymentChargeService, PaymentProviderConfigService, PaymentParametersService, PaymentProviderRegistry, PaymentTerminalsService, PaymentRecordRepository, PartialPaymentRepository, FinancialExceptionRepository, PaymentProviderConfigRepository, PaymentTerminalRepository, CieloOrderManagerAdapter],
+  controllers: [PaymentsController, FinancialExceptionsController, CashflowController, ServiceOrderFinanceController, PaymentProviderConfigsController, PaymentTerminalsController, PaymentParametersController, FinanceLedgerController, FinanceReconciliationController, PublicPurchaseQuoteController],
+  providers: [FinanceService, FinanceLedger, FinanceReconciliation, PaymentChargeService, PaymentProviderConfigService, PaymentParametersService, PaymentProviderRegistry, PaymentTerminalsService, PaymentRecordRepository, PartialPaymentRepository, FinancialExceptionRepository, PaymentProviderConfigRepository, PaymentTerminalRepository, CieloOrderManagerAdapter],
   exports: [FinanceService, FinanceLedger, PaymentProviderConfigService, PaymentTerminalsService],
 })
 export class FinanceModule {}

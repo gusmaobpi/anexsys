@@ -5,6 +5,7 @@ import { getWorkspaceBasePath } from "@/components/app-shell/workspace-manager-s
 import { useWorkspacePane } from "@/components/app-shell/workspace-pane";
 import { useWorkspaceRegistration } from "@/components/app-shell/workspace-manager";
 import { useSession } from "@/components/providers/session-provider";
+import { BankReconciliationScreen, CardReconciliationScreen } from "@/components/finance/reconciliation-workspace";
 import { WorkspaceFlash, describeWorkspaceError } from "@/components/ui/workspace-flash";
 
 type ApiJson = <T>(path: string, init?: RequestInit) => Promise<T>;
@@ -28,6 +29,8 @@ const TITLES: Record<string, string> = {
   "/finance/receivables": "Contas a receber",
   "/finance/contracts": "Contratos",
   "/finance/treasury": "Tesouraria",
+  "/finance/bank-reconciliation": "Conciliação de Conta corrente",
+  "/finance/card-reconciliation": "Conciliação de Cartão de crédito",
   "/finance/groups": "Grupos de receitas e despesas",
   "/finance/expense-types": "Tipos de despesa",
   "/finance/chart": "Plano de contas",
@@ -56,6 +59,8 @@ export function FinanceWorkspace() {
   const screen = path === "/finance/receivables" ? <TitlesScreen {...shared} direction="receivable" />
     : path === "/finance/contracts" ? <ContractsScreen {...shared} />
     : path === "/finance/treasury" ? <TreasuryScreen {...shared} />
+    : path === "/finance/bank-reconciliation" ? <BankReconciliationScreen />
+    : path === "/finance/card-reconciliation" ? <CardReconciliationScreen />
     : path === "/finance/groups" ? <GroupsScreen {...shared} />
     : path === "/finance/expense-types" ? <ExpenseTypesScreen {...shared} />
     : path === "/finance/chart" ? <ChartScreen {...shared} />

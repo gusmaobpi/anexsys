@@ -344,6 +344,75 @@ export class FinanceLedger {
     return { id: settlementId, reconciled: true };
   }
 
+  async recordStatementEntry(tenantId: string, input: {
+    actorUserId: string; ruleOwnerId: string; branchId: string; bankAccountId: string;
+    direction: 'in' | 'out'; cents: number; postedOn: string; memo: string;
+    ledgerAccountId: string | null; financeGroupId: string | null; auto: boolean;
+  }) {
+    await this.assertEnabled(tenantId);
+    await this.assertSegregation(tenantId, input.actorUserId, input.ruleOwnerId, 'Quem definiu a regra automática não importa o extrato.');
+    const companyId = await this.branchCompany(tenantId, input.branchId);
+    const banks = await this.rows<{ ledgerAccountId: string | null }>(
+      `SELECT ledger_account_id AS "ledgerAccountId"
+         FROM bank_accounts WHERE tenant_id = $1 AND id = $2 AND company_id = $3 AND status = 'active'`,
+      [tenantId, input.bankAccountId, companyId],
+    );
+    const bank = banks[0];
+    if (!bank) throw new DomainValidationError('Informe uma conta corrente da empresa.');
+    if (input.ledgerAccountId) {
+      const accounts = await this.rows(`SELECT id FROM ledger_accounts WHERE tenant_id = $1 AND id = $2`, [tenantId, input.ledgerAccountId]);
+      if (!accounts[0]) throw new DomainValidationError('A conta contábil da regra não existe.');
+    }
+    const amount = input.cents / 100;
+    const titleId = randomUUID();
+    const titleNo = await this.nextNumber(tenantId, 'EX-', 'finance_titles', 'title_no');
+    await this.dataSource.query(
+      `INSERT INTO finance_titles (
+         id, tenant_id, company_id, branch_id, direction, title_no, source_type, source_id, party_type, party_id,
+         issue_date, due_date, amount, retention_amount, balance, memo, status, finance_group_id, created_by
+       ) VALUES ($1,$2,$3,$4,$5,$6,'statement',$1,$7,NULL,$8,$8,$9,0,$9,$10,'open',$11,$12)`,
+      [
+        titleId, tenantId, companyId, input.branchId,
+        input.direction === 'in' ? 'receivable' : 'payable', titleNo,
+        input.direction === 'in' ? 'customer' : 'supplier', input.postedOn, money(amount),
+        input.memo, input.financeGroupId, input.ruleOwnerId,
+      ],
+    );
+    const settlement = await this.settle(tenantId, input.actorUserId, titleId, input.bankAccountId, amount);
+    if (input.ledgerAccountId && bank.ledgerAccountId) {
+      const entryId = randomUUID();
+      const inserted = await this.dataSource.query(
+        `INSERT INTO journal_entries (id, tenant_id, company_id, source_type, source_id, entry_date, memo, created_by)
+         VALUES ($1,$2,$3,'statement',$4,$5,$6,$7)
+         ON CONFLICT (tenant_id, source_type, source_id) DO NOTHING RETURNING id`,
+        [entryId, tenantId, companyId, settlement.id, input.postedOn, input.memo, input.ruleOwnerId],
+      );
+      if (inserted[0]) {
+        if (input.direction === 'in') {
+          await this.line(tenantId, entryId, bank.ledgerAccountId, null, amount, 0);
+          await this.line(tenantId, entryId, input.ledgerAccountId, null, 0, amount);
+        } else {
+          await this.line(tenantId, entryId, input.ledgerAccountId, null, amount, 0);
+          await this.line(tenantId, entryId, bank.ledgerAccountId, null, 0, amount);
+        }
+        await this.dataSource.query(
+          `UPDATE finance_titles SET journal_status = 'posted', updated_at = now() WHERE tenant_id = $1 AND id = $2`,
+          [tenantId, titleId],
+        );
+      }
+    }
+    let reconciled = false;
+    if (input.auto) {
+      try {
+        await this.reconcile(tenantId, input.ruleOwnerId, settlement.id);
+        reconciled = true;
+      } catch {
+        reconciled = false;
+      }
+    }
+    return { titleId, titleNo, settlementId: settlement.id, reconciled };
+  }
+
   async treasury(tenantId: string, branchId: string) {
     const expected = await this.rows(
       `SELECT title_no AS "titleNo", direction, due_date AS "dueDate", balance, g.cashflow_name AS "cashflowName"

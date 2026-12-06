@@ -344,6 +344,8 @@ export function RoleAwareNav({
       { href: "/finance/receivables", label: "Contas a receber", hint: "Título com o número da OS", requiredPermissions: ["finance.read"] },
       { href: "/finance/contracts", label: "Contrato de compras", hint: "Despesa recorrente e parcelas", requiredPermissions: ["finance.read"] },
       { href: "/finance/treasury", label: "Tesouraria", hint: "Entradas, saídas e conciliação", requiredPermissions: ["finance.read"] },
+      { href: "/finance/bank-reconciliation", label: "Conciliação de Conta corrente", hint: "Extrato Febraban do Itaú", requiredPermissions: ["finance.read"] },
+      { href: "/finance/card-reconciliation", label: "Conciliação de Cartão de crédito", hint: "NSU, autorização e centavos", requiredPermissions: ["finance.read"] },
     ];
     if (hasAnyPermission("finance.master")) {
       financeItems.push(

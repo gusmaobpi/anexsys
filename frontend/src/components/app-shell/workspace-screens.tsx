@@ -103,6 +103,8 @@ const workspaceScreens: Record<string, ComponentType> = {
   "/finance/receivables": FinanceWorkspace,
   "/finance/contracts": FinanceWorkspace,
   "/finance/treasury": FinanceWorkspace,
+  "/finance/bank-reconciliation": FinanceWorkspace,
+  "/finance/card-reconciliation": FinanceWorkspace,
   "/finance/groups": FinanceWorkspace,
   "/finance/expense-types": FinanceWorkspace,
   "/finance/chart": FinanceWorkspace,
