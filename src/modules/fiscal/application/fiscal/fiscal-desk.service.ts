@@ -5,6 +5,7 @@ import { randomUUID, X509Certificate } from 'crypto';
 import { DataSource } from 'typeorm';
 import { AuditService } from 'src/modules/audit/application/audit/audit.service';
 import { TenantContext } from 'src/platform/tenancy/tenant-context';
+import { FinanceLedger } from 'src/modules/finance/application/finance/finance-ledger';
 import { DomainValidationError } from 'src/shared/errors/domain-validation.error';
 import { fiscalPdf } from './fiscal-pdf';
 import { certificateAlertDays, fiscalBlockers, paidStatus } from './fiscal.rules';
@@ -499,6 +500,7 @@ export class FiscalDeskService implements OnModuleInit {
     await this.audit(tenantId, first.branchId, actorUserId, 'fiscal_document', id, 'fiscal_document.issued', {
       documentNo: number, protocol, environment: 'homologation', certificateId: ctx.certificateId, orders: orders.map((order) => order.orderNo),
     });
+    await new FinanceLedger(this.dataSource).stampServiceOrders(tenantId, orders.map((order) => order.id), number).catch(() => undefined);
     return id;
   }
 

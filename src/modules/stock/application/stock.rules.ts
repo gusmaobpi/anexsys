@@ -31,11 +31,13 @@ export function purchaseMessage(input: {
   branchName: string;
   supplierName: string;
   lines: Array<{ name: string; quantity: number; unit: string }>;
+  quoteUrl?: string | null;
 }): string {
   const lines = input.lines
     .map((line) => `- ${line.name}: ${formatQuantity(line.quantity)} ${line.unit}`.trim())
     .join("\n");
-  return `Pedido de compra\nFilial: ${input.branchName}\nFornecedor: ${input.supplierName}\n\n${lines}`;
+  const link = input.quoteUrl ? `\n\nPreencha o preço em ${input.quoteUrl}` : "";
+  return `Pedido de compra\nFilial: ${input.branchName}\nFornecedor: ${input.supplierName}\n\n${lines}${link}`;
 }
 
 export function whatsappPurchaseUrl(phone: string, message: string): string | null {

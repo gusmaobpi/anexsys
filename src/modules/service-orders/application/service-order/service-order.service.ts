@@ -16,6 +16,7 @@ import {
   SurchargeMethod,
   UserStatus,
 } from 'src/shared/domain/enums';
+import { FinanceLedger } from 'src/modules/finance/application/finance/finance-ledger';
 import { DomainValidationError } from 'src/shared/errors/domain-validation.error';
 import { EntityNotFoundError } from 'src/shared/errors/entity-not-found.error';
 import { CreateServiceOrderDto, CreateServiceOrderItemInputDto } from '../../contracts/dto/create-service-order.dto';
@@ -303,6 +304,7 @@ export class ServiceOrderService {
       ),
     );
 
+    await new FinanceLedger(this.dataSource).ensureReceivableForOrder(dto.tenantId, saved.persistedOrder.id).catch(() => undefined);
     return { serviceOrder: saved.persistedOrder, items: saved.persistedItems };
   }
 
@@ -640,6 +642,9 @@ export class ServiceOrderService {
             serviceOrder.commercialResponsibleActorId,
           ],
         );
+        await new FinanceLedger(this.dataSource)
+          .applyReceipt(serviceOrder.tenantId, serviceOrder.id, outstanding, serviceOrder.commercialResponsibleActorId, null)
+          .catch(() => undefined);
         await this.auditService.record({
           tenantId: serviceOrder.tenantId,
           branchId: serviceOrder.branchId,

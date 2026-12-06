@@ -1,6 +1,6 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import { EntityManager } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 import { AuditService } from 'src/modules/audit/application/audit/audit.service';
 import { BranchService } from 'src/modules/branch/application/branch/branch.service';
 import { ServiceOrderService } from 'src/modules/service-orders/application/service-order/service-order.service';
@@ -29,6 +29,7 @@ import { FinancialExceptionRepository } from '../../infrastructure/persistence/r
 import { PartialPaymentRepository } from '../../infrastructure/persistence/repositories/partial-payment.repository';
 import { PaymentRecordRepository } from '../../infrastructure/persistence/repositories/payment-record.repository';
 import { assertServiceOrderCanReceive, isCounterFinancialChild } from 'src/modules/service-orders/application/service-order/service-order-finance';
+import { FinanceLedger } from './finance-ledger';
 
 @Injectable()
 export class FinanceService {
@@ -49,6 +50,8 @@ export class FinanceService {
     private readonly auditService: AuditService,
     @Inject(PaymentProviderConfigService)
     private readonly configService: PaymentProviderConfigService,
+    @Optional() @Inject(DataSource)
+    private readonly dataSource?: DataSource,
   ) {}
 
   async searchPayments(tenantId: string, filters: SearchPaymentsDto & { accessibleBranchIds: string[] }) {
@@ -194,6 +197,11 @@ export class FinanceService {
         manualReason: savedPayment.manualReason,
       },
     });
+    if (this.dataSource && direction === PaymentDirection.INBOUND && this.countsAsReceipt(status)) {
+      await new FinanceLedger(this.dataSource)
+        .applyReceipt(dto.tenantId, dto.serviceOrderId, dto.paymentAmount, dto.actorUserId, savedPayment.id)
+        .catch(() => undefined);
+    }
     return {
       payment: savedPayment,
       allocations: savedAllocations,

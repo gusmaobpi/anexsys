@@ -2,6 +2,7 @@ import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { DataSource, QueryRunner } from 'typeorm';
 import { DomainValidationError } from 'src/shared/errors/domain-validation.error';
+import { FinanceLedger } from 'src/modules/finance/application/finance/finance-ledger';
 import { cnpjDigits, isValidCnpj } from 'src/modules/registry/application/cnpj.rules';
 import { movementAverage, purchaseMessage, purchaseSuggestion, reorderPoint, whatsappPurchaseUrl } from './stock.rules';
 
@@ -43,7 +44,7 @@ type SuggestionRow = {
   reorderPoint: number;
   suggestion: number;
 };
-type PurchaseLine = { name: string; unit: string; quantity: string };
+type PurchaseLine = { name: string; unit: string; quantity: string; unitPrice?: string | null };
 
 @Injectable()
 export class StockService {
@@ -224,10 +225,11 @@ export class StockService {
       );
       const orderId = open[0]?.id ?? randomUUID();
       if (!open[0]) {
+        const orderNo = await this.nextPurchaseNo(runner, tenantId);
         await runner.query(
-          `INSERT INTO purchase_orders (id, tenant_id, branch_id, supplier_id, status, created_by)
-           VALUES ($1,$2,$3,$4,'draft',$5)`,
-          [orderId, tenantId, branchId, supplierId, actorUserId],
+          `INSERT INTO purchase_orders (id, tenant_id, branch_id, supplier_id, status, created_by, order_no)
+           VALUES ($1,$2,$3,$4,'draft',$5,$6)`,
+          [orderId, tenantId, branchId, supplierId, actorUserId, orderNo],
         );
       }
       for (const line of lines) {
@@ -246,7 +248,9 @@ export class StockService {
 
   async purchases(tenantId: string, branchId: string) {
     const orders = await this.dataSource.query(
-      `SELECT o.id, o.status, o.created_at AS "createdAt", s.name AS "supplierName", s.phone AS "supplierPhone"
+      `SELECT o.id, o.order_no AS "orderNo", o.status, o.created_at AS "createdAt", o.public_token AS "publicToken",
+              o.sent_by AS "sentBy", o.approved_by AS "approvedBy", o.fiscal_document_no AS "fiscalDocumentNo",
+              s.name AS "supplierName", s.phone AS "supplierPhone"
          FROM purchase_orders o
          JOIN stock_suppliers s ON s.id = o.supplier_id
         WHERE o.tenant_id = $1 AND o.branch_id = $2
@@ -256,7 +260,7 @@ export class StockService {
     if (orders.length === 0) return [];
     const lines = await this.dataSource.query(
       `SELECT l.purchase_order_id AS "purchaseOrderId", l.material_id AS "materialId", m.name, m.unit,
-              l.quantity, l.received_quantity AS "receivedQuantity"
+              l.quantity, l.received_quantity AS "receivedQuantity", l.unit_price AS "unitPrice"
          FROM purchase_order_lines l
          JOIN stock_materials m ON m.id = l.material_id
         WHERE l.tenant_id = $1 AND l.purchase_order_id = ANY($2::uuid[])
@@ -269,36 +273,68 @@ export class StockService {
     }));
   }
 
-  async sendPurchase(tenantId: string, id: string, branches: string[]) {
+  async sendPurchase(tenantId: string, actorUserId: string, id: string, branches: string[], origin?: string) {
     const order = await this.purchase(tenantId, id);
     this.assertBranch(branches, order.branchId);
-    if (order.status === 'cancelled' || order.status === 'received') {
+    if (order.status === 'cancelled' || order.status === 'received' || order.status === 'approved') {
       throw new DomainValidationError('Este pedido não pode mais ser enviado.');
     }
+    const token = order.publicToken ?? randomUUID();
+    await this.dataSource.query(
+      `UPDATE purchase_orders
+          SET status = CASE WHEN status = 'draft' THEN 'sent' ELSE status END,
+              public_token = $3, sent_by = COALESCE(sent_by, $4), updated_at = now()
+        WHERE tenant_id = $1 AND id = $2`,
+      [tenantId, id, token, actorUserId],
+    );
+    const quoteUrl = `${(origin ?? '').replace(/\/$/, '')}/cotacao/${token}`;
     const branch = await this.dataSource.query(`SELECT display_name AS name FROM branches WHERE tenant_id = $1 AND id = $2`, [tenantId, order.branchId]);
     const message = purchaseMessage({
       branchName: branch[0]?.name ?? 'Filial',
       supplierName: order.supplierName,
       lines: order.lines.map((line) => ({ name: line.name, quantity: Number(line.quantity), unit: line.unit })),
+      quoteUrl,
     });
-    await this.dataSource.query(
-      `UPDATE purchase_orders SET status = 'sent', updated_at = now() WHERE tenant_id = $1 AND id = $2 AND status = 'draft'`,
-      [tenantId, id],
-    );
-    return { id, status: 'sent', message, whatsappUrl: whatsappPurchaseUrl(order.supplierPhone ?? '', message) };
+    return { id, status: order.status === 'draft' ? 'sent' : order.status, message, quoteUrl, whatsappUrl: whatsappPurchaseUrl(order.supplierPhone ?? '', message) };
   }
 
-  async receivePurchase(tenantId: string, actorUserId: string, id: string, branches: string[]) {
+  async approvePurchase(tenantId: string, actorUserId: string, id: string, branches: string[]) {
+    const order = await this.purchase(tenantId, id);
+    this.assertBranch(branches, order.branchId);
+    if (order.status !== 'answered') throw new DomainValidationError('Aprove somente depois que o fornecedor preencher o preço.');
+    const ledger = new FinanceLedger(this.dataSource);
+    await ledger.assertSegregation(tenantId, actorUserId, order.sentBy ?? null, 'Quem enviou a cotação não aprova este pedido.');
+    const missing = order.lines.some((line) => line.unitPrice === null || line.unitPrice === undefined);
+    if (missing) throw new DomainValidationError('A cotação ainda não preencheu o preço de todas as linhas.');
+    await this.dataSource.query(
+      `UPDATE purchase_orders SET status = 'approved', approved_by = $3, approved_at = now(), updated_at = now()
+        WHERE tenant_id = $1 AND id = $2 AND status = 'answered'`,
+      [tenantId, id, actorUserId],
+    );
+    await ledger.provisionPurchase(tenantId, actorUserId, id);
+    return this.purchase(tenantId, id);
+  }
+
+  async receivePurchase(tenantId: string, actorUserId: string, id: string, branches: string[], fiscalDocumentNo?: string) {
     await this.assertEnabled(tenantId);
+    const ledger = new FinanceLedger(this.dataSource);
+    const financeOn = (await ledger.settings(tenantId)).enabled;
+    const current = await this.purchase(tenantId, id);
+    this.assertBranch(branches, current.branchId);
+    if (financeOn) {
+      if (current.status !== 'approved') throw new DomainValidationError('Atenda o pedido depois da aprovação.');
+      if (!fiscalDocumentNo?.trim()) throw new DomainValidationError('Informe o número da nota de entrada.');
+      await ledger.assertSegregation(tenantId, actorUserId, current.approvedBy ?? null, 'Quem aprovou o pedido não atende a nota.');
+    }
     await this.transaction(async (runner) => {
       const orders = await runner.query(
-        `SELECT id, branch_id AS "branchId", status FROM purchase_orders WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
+        `SELECT id, branch_id AS "branchId", status, approved_by AS "approvedBy" FROM purchase_orders WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
         [tenantId, id],
       );
       const order = orders[0] as { branchId: string; status: string } | undefined;
       if (!order) throw new DomainValidationError('Pedido não encontrado.');
       this.assertBranch(branches, order.branchId);
-      if (order.status === 'received' || order.status === 'cancelled') {
+      if (order.status === 'received' || order.status === 'cancelled' || (financeOn && order.status !== 'approved')) {
         throw new DomainValidationError('Este pedido não pode ser recebido.');
       }
       const lines = await runner.query(
@@ -324,6 +360,7 @@ export class StockService {
       }
       await runner.query(`UPDATE purchase_orders SET status = 'received', updated_at = now() WHERE tenant_id = $1 AND id = $2`, [tenantId, id]);
     });
+    if (financeOn && fiscalDocumentNo?.trim()) await ledger.stampPurchase(tenantId, id, fiscalDocumentNo.trim());
     return this.purchase(tenantId, id);
   }
 
@@ -332,7 +369,7 @@ export class StockService {
     this.assertBranch(branches, current.branchId);
     const rows = await this.dataSource.query(
       `UPDATE purchase_orders SET status = 'cancelled', updated_at = now()
-        WHERE tenant_id = $1 AND id = $2 AND status IN ('draft', 'sent') RETURNING id`,
+        WHERE tenant_id = $1 AND id = $2 AND status IN ('draft', 'sent', 'answered') RETURNING id`,
       [tenantId, id],
     );
     if (!rows[0]) throw new DomainValidationError('Este pedido não pode ser cancelado.');
@@ -505,9 +542,14 @@ export class StockService {
     return links.find((link) => link.preferred) ?? links.slice().sort((a, b) => Number(a.leadTimeDays) - Number(b.leadTimeDays))[0] ?? null;
   }
 
-  private async purchase(tenantId: string, id: string): Promise<{ id: string; branchId: string; status: string; supplierName: string; supplierPhone: string | null; lines: PurchaseLine[] }> {
+  private async purchase(tenantId: string, id: string): Promise<{
+    id: string; branchId: string; status: string; supplierName: string; supplierPhone: string | null;
+    publicToken: string | null; sentBy: string | null; approvedBy: string | null; lines: PurchaseLine[];
+  }> {
     const orders = await this.dataSource.query(
-      `SELECT o.id, o.branch_id AS "branchId", o.status, s.name AS "supplierName", s.phone AS "supplierPhone"
+      `SELECT o.id, o.branch_id AS "branchId", o.status, o.public_token AS "publicToken",
+              o.sent_by AS "sentBy", o.approved_by AS "approvedBy",
+              s.name AS "supplierName", s.phone AS "supplierPhone"
          FROM purchase_orders o
          JOIN stock_suppliers s ON s.id = o.supplier_id
         WHERE o.tenant_id = $1 AND o.id = $2`,
@@ -515,7 +557,7 @@ export class StockService {
     );
     if (!orders[0]) throw new DomainValidationError('Pedido não encontrado.');
     const lines = await this.dataSource.query(
-      `SELECT m.name, m.unit, l.quantity, l.received_quantity AS "receivedQuantity"
+      `SELECT m.name, m.unit, l.quantity, l.unit_price AS "unitPrice", l.received_quantity AS "receivedQuantity"
          FROM purchase_order_lines l
          JOIN stock_materials m ON m.id = l.material_id
         WHERE l.tenant_id = $1 AND l.purchase_order_id = $2
@@ -523,6 +565,15 @@ export class StockService {
       [tenantId, id],
     );
     return { ...orders[0], lines };
+  }
+
+  private async nextPurchaseNo(runner: QueryRunner, tenantId: string) {
+    const rows = await runner.query(
+      `SELECT COALESCE(MAX(substring(order_no from 4)::int), 0) AS max
+         FROM purchase_orders WHERE tenant_id = $1 AND order_no ~ '^PC-[0-9]+$'`,
+      [tenantId],
+    );
+    return `PC-${String(Number(rows[0]?.max ?? 0) + 1).padStart(6, '0')}`;
   }
 
   private async preferSupplier(tenantId: string, materialId: string, supplierId?: string, leadTimeDays?: number) {

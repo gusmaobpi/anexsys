@@ -28,6 +28,7 @@ import { IntegrationLayoutWorkspace } from "@/components/integration/integration
 import { INTEGRATION_LAYOUTS, INTEGRATION_ORDER_HREF } from "@/components/integration/migration-layouts";
 import { FiscalWorkspace } from "@/components/fiscal/fiscal-workspace";
 import { StockWorkspace } from "@/components/stock/stock-workspace";
+import { FinanceWorkspace } from "@/components/finance/finance-workspace";
 
 import { MessagingSettingsWorkspace } from "@/components/settings/messaging-settings-workspace";
 import { PrivacyWorkspace } from "@/components/settings/privacy-workspace";
@@ -98,6 +99,18 @@ const workspaceScreens: Record<string, ComponentType> = {
   "/stock/balances": StockWorkspace,
   "/stock/replenishment": StockWorkspace,
   "/stock/purchases": StockWorkspace,
+  "/finance/payables": FinanceWorkspace,
+  "/finance/receivables": FinanceWorkspace,
+  "/finance/contracts": FinanceWorkspace,
+  "/finance/treasury": FinanceWorkspace,
+  "/finance/groups": FinanceWorkspace,
+  "/finance/expense-types": FinanceWorkspace,
+  "/finance/chart": FinanceWorkspace,
+  "/finance/banks": FinanceWorkspace,
+  "/finance/partners": FinanceWorkspace,
+  "/fiscal/efd": FinanceWorkspace,
+  "/fiscal/ecd": FinanceWorkspace,
+  "/fiscal/ecf": FinanceWorkspace,
   "/whatsapp-notices": WhatsappNoticesWorkspace,
   "/service-orders": ServiceOrdersWorkspace,
   "/pick-bag": PickBagWorkspace,

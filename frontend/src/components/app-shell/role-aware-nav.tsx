@@ -240,6 +240,9 @@ const navSections: NavSection[] = [
       { href: "/fiscal/cancellations", label: "Cancelamento Fiscal", hint: "Cancela a nota já emitida", requiredPermissions: ["fiscal.write"] },
       { href: "/fiscal/pending", label: "Pendências Fiscais", hint: "Erros para corrigir e reprocessar", requiredPermissions: ["fiscal.read"] },
       { href: "/fiscal/audit", label: "Auditoria Fiscal", hint: "Quem emitiu, cancelou e alterou", requiredPermissions: ["fiscal.audit"] },
+      { href: "/fiscal/efd", label: "EFD Contribuições", hint: "Origem das contribuições, sem arquivo ainda", requiredPermissions: ["fiscal.read"] },
+      { href: "/fiscal/ecd", label: "ECD", hint: "Origem da escrituração contábil", requiredPermissions: ["fiscal.read"] },
+      { href: "/fiscal/ecf", label: "ECF", hint: "Origem da escrituração fiscal", requiredPermissions: ["fiscal.read"] },
     ],
   },
   {
@@ -284,17 +287,24 @@ export function RoleAwareNav({
 }: Readonly<{ onNavigate?: () => void; collapsed?: boolean }>) {
   const { session, hasAnyPermission, apiJson } = useSession();
   const [stockEnabled, setStockEnabled] = useState(false);
+  const [financeEnabled, setFinanceEnabled] = useState(false);
   useEffect(() => {
     if (!session) return;
     let alive = true;
     void apiJson<{ enabled: boolean }>("/stock/module")
       .then((row) => { if (alive) setStockEnabled(row.enabled === true); })
       .catch(() => { if (alive) setStockEnabled(false); });
+    void apiJson<{ enabled: boolean }>("/finance/module")
+      .then((row) => { if (alive) setFinanceEnabled(row.enabled === true); })
+      .catch(() => { if (alive) setFinanceEnabled(false); });
     const onChange = (event: Event) => setStockEnabled((event as CustomEvent<boolean>).detail === true);
+    const onFinance = (event: Event) => setFinanceEnabled((event as CustomEvent<boolean>).detail === true);
     window.addEventListener("anexsys-stock-module", onChange);
+    window.addEventListener("anexsys-finance-module", onFinance);
     return () => {
       alive = false;
       window.removeEventListener("anexsys-stock-module", onChange);
+      window.removeEventListener("anexsys-finance-module", onFinance);
     };
   }, [apiJson, session]);
   const { currentTab, tabs, activateWorkspace, closeWorkspace, isHome, openWorkspaceFromMenu } = useWorkspaceManager();
@@ -320,13 +330,31 @@ export function RoleAwareNav({
       ),
     }))
     .filter((section) => section.items.length > 0);
-  if (hasAnyPermission("stock.write")) {
+  if (hasAnyPermission("stock.write") || hasAnyPermission("finance.master")) {
     visibleSections.find((section) => section.title === "Configurações")?.items.push({
       href: "/settings/modules",
       label: "Módulos",
-      hint: "Liga o controle de estoque",
-      requiredPermissions: ["stock.write"],
+      hint: "Liga estoque e financeiro",
+      requiredPermissions: hasAnyPermission("finance.master") ? ["finance.master"] : ["stock.write"],
     });
+  }
+  if (financeEnabled && hasAnyPermission("finance.read")) {
+    const financeItems: NavItem[] = [
+      { href: "/finance/payables", label: "Contas a pagar", hint: "Pedido, contrato e despesa", requiredPermissions: ["finance.read"] },
+      { href: "/finance/receivables", label: "Contas a receber", hint: "Título com o número da OS", requiredPermissions: ["finance.read"] },
+      { href: "/finance/contracts", label: "Contrato de compras", hint: "Despesa recorrente e parcelas", requiredPermissions: ["finance.read"] },
+      { href: "/finance/treasury", label: "Tesouraria", hint: "Entradas, saídas e conciliação", requiredPermissions: ["finance.read"] },
+    ];
+    if (hasAnyPermission("finance.master")) {
+      financeItems.push(
+        { href: "/finance/groups", label: "Grupos de receitas e despesas", hint: "Conta de resultado, fluxo e retenção", requiredPermissions: ["finance.master"] },
+        { href: "/finance/expense-types", label: "Tipos de despesa", hint: "Valor fixo ou variável", requiredPermissions: ["finance.master"] },
+        { href: "/finance/chart", label: "Plano de contas", hint: "Modelo de 4 dígitos por empresa", requiredPermissions: ["finance.master"] },
+        { href: "/finance/banks", label: "Contas correntes", hint: "Conta do banco para liquidar", requiredPermissions: ["finance.master"] },
+        { href: "/finance/partners", label: "Vínculo contábil", hint: "Conta e grupo do cliente ou fornecedor", requiredPermissions: ["finance.master"] },
+      );
+    }
+    visibleSections.push({ title: "Financeiro", items: financeItems });
   }
   if (stockEnabled && hasAnyPermission("stock.read")) {
     visibleSections.push({

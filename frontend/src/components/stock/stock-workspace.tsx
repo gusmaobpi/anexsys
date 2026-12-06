@@ -19,8 +19,8 @@ type Suggestion = {
   materialId: string; name: string; unit: string; onHand: number; minimumQty: number; monthly: number;
   monthlySource: string; leadTimeDays: number; supplierId: string | null; supplierName: string | null; suggestion: number;
 };
-type PurchaseLine = { name: string; unit: string; quantity: string; receivedQuantity: string };
-type Purchase = { id: string; status: string; createdAt: string; supplierName: string; supplierPhone: string | null; lines: PurchaseLine[] };
+type PurchaseLine = { name: string; unit: string; quantity: string; receivedQuantity: string; unitPrice?: string | null };
+type Purchase = { id: string; orderNo?: string | null; status: string; createdAt: string; supplierName: string; supplierPhone: string | null; fiscalDocumentNo?: string | null; lines: PurchaseLine[] };
 
 const TITLES: Record<string, string> = {
   "/settings/modules": "Módulos",
@@ -30,7 +30,7 @@ const TITLES: Record<string, string> = {
   "/stock/replenishment": "Ressuprimento",
   "/stock/purchases": "Compras",
 };
-const PURCHASE_STATUS: Record<string, string> = { draft: "Rascunho", sent: "Enviado", received: "Recebido", cancelled: "Cancelado" };
+const PURCHASE_STATUS: Record<string, string> = { draft: "Rascunho", sent: "Cotação enviada", answered: "Cotação preenchida", approved: "Aprovado", received: "Atendido", cancelled: "Cancelado" };
 
 function numberText(value: number) {
   return Number.isFinite(value) ? String(Math.round(value * 100) / 100) : "0";
@@ -78,9 +78,19 @@ function BranchField({ branches, branchId, onBranch }: { branches: Array<{ id: s
 
 function ModulesScreen({ apiJson, canWrite, onError, onMessage }: { apiJson: ApiJson; canWrite: boolean; onError: (value: string | null) => void; onMessage: (value: string | null) => void }) {
   const { openWorkspaceFromMenu } = useWorkspaceManager();
+  const { hasAnyPermission } = useSession();
+  const canFinance = hasAnyPermission("finance.master");
   const [enabled, setEnabled] = useState(false);
+  const [financeEnabled, setFinanceEnabled] = useState(false);
+  const [waived, setWaived] = useState(false);
+  const [waiverReason, setWaiverReason] = useState("");
   useEffect(() => {
     void apiJson<{ enabled: boolean }>("/stock/module").then((row) => setEnabled(row.enabled === true)).catch((reason) => onError(describeWorkspaceError(reason, "Os módulos não abriram.")));
+    void apiJson<{ enabled: boolean; waived: boolean; waiverReason: string }>("/finance/module").then((row) => {
+      setFinanceEnabled(row.enabled === true);
+      setWaived(row.waived === true);
+      setWaiverReason(row.waiverReason ?? "");
+    }).catch(() => undefined);
   }, [apiJson, onError]);
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -92,6 +102,18 @@ function ModulesScreen({ apiJson, canWrite, onError, onMessage }: { apiJson: Api
       onMessage(saved.enabled ? "Controle de estoque ligado. As peças de reposição entram na OS." : "Controle de estoque desligado. A OS fica como estava.");
     } catch (reason) {
       onError(describeWorkspaceError(reason, "O módulo não foi gravado."));
+    }
+  }
+  async function saveFinance(event: FormEvent) {
+    event.preventDefault();
+    try {
+      const saved = await apiJson<{ enabled: boolean; waived: boolean; waiverReason: string }>("/finance/module", { method: "PUT", body: JSON.stringify({ enabled: financeEnabled, waived, waiverReason }) });
+      setFinanceEnabled(saved.enabled);
+      window.dispatchEvent(new CustomEvent("anexsys-finance-module", { detail: saved.enabled }));
+      onError(null);
+      onMessage(saved.enabled ? "Financeiro ligado. Os títulos passam a nascer da OS, do pedido e do contrato." : "Financeiro desligado.");
+    } catch (reason) {
+      onError(describeWorkspaceError(reason, "O financeiro não foi gravado."));
     }
   }
   return (
@@ -107,8 +129,29 @@ function ModulesScreen({ apiJson, canWrite, onError, onMessage }: { apiJson: Api
         </label>
         <p className="os-rule-banner">Ligado, a ordem de serviço ganha Peças de reposição. O produto da roupa e o preço permanecem.</p>
         <div className="button-row">
-          <button className="button" type="submit" disabled={!canWrite}>Gravar</button>
+          <button className="button" type="submit" disabled={!canWrite}>Gravar estoque</button>
           {enabled ? <button className="button-secondary" type="button" onClick={() => openWorkspaceFromMenu("/stock/materials", "Materiais")}>Abrir materiais</button> : null}
+        </div>
+      </form>
+      <form className="form-grid" onSubmit={saveFinance}>
+        <label className="field">
+          <span>Financeiro</span>
+          <select value={financeEnabled ? "on" : "off"} onChange={(event) => setFinanceEnabled(event.target.value === "on")} disabled={!canFinance}>
+            <option value="off">Desligado</option>
+            <option value="on">Ligado</option>
+          </select>
+        </label>
+        <label className="field">
+          <span>Dispensa de segregação</span>
+          <select value={waived ? "on" : "off"} onChange={(event) => setWaived(event.target.value === "on")} disabled={!canFinance}>
+            <option value="off">Funções separadas</option>
+            <option value="on">Mesma pessoa, com motivo</option>
+          </select>
+        </label>
+        {waived ? <label className="field"><span>Motivo da dispensa</span><input value={waiverReason} onChange={(event) => setWaiverReason(event.target.value)} disabled={!canFinance} /></label> : null}
+        <p className="os-rule-banner">Ligado, a OS gera conta a receber, o pedido aprovado gera conta a pagar e o contrato gera as parcelas. Quem cota não aprova, quem aprova não atende, quem lança não liquida e quem liquida não concilia.</p>
+        <div className="button-row">
+          <button className="button" type="submit" disabled={!canFinance}>Gravar financeiro</button>
         </div>
       </form>
     </section>
@@ -181,7 +224,7 @@ function SuppliersScreen({ apiJson, canWrite, onError, onMessage }: { apiJson: A
   return (
     <section className="mini-card cadastro-list">
       <h2 className="cadastro-list__title">Fornecedores</h2>
-      <p className="os-rule-banner">Digite o CNPJ e busque a ficha pública. O que já estiver preenchido permanece. A inscrição estadual e a municipal ficam para completar.</p>
+      <p className="os-rule-banner">Digite o CNPJ e busque a ficha pública. O que já estiver preenchido permanece. A inscrição estadual e a municipal ficam para completar. A conta do passivo, o grupo de despesa e as retenções ficam em Financeiro, no vínculo contábil.</p>
       {canWrite ? (
         <form className="form-grid" onSubmit={save}>
           <label className="field">
@@ -433,9 +476,18 @@ function ReplenishmentScreen({ apiJson, branchId: initialBranch, branches, canWr
   );
 }
 
-function PurchasesScreen({ apiJson, branchId: initialBranch, branches, canWrite, onError, onMessage }: { apiJson: ApiJson; branchId: string; branches: Array<{ id: string; label: string }>; canWrite: boolean; onError: (value: string | null) => void; onMessage: (value: string | null) => void }) {
+function PurchasesScreen({ apiJson, branchId: initialBranch, branches, onError, onMessage }: { apiJson: ApiJson; branchId: string; branches: Array<{ id: string; label: string }>; canWrite: boolean; onError: (value: string | null) => void; onMessage: (value: string | null) => void }) {
+  const { hasAnyPermission } = useSession();
+  const canQuote = hasAnyPermission("purchase.quote");
+  const canApprove = hasAnyPermission("purchase.approve");
+  const canFulfill = hasAnyPermission("purchase.fulfill");
   const [branchId, setBranchId] = useState(initialBranch);
   const [rows, setRows] = useState<Purchase[]>([]);
+  const [fiscalNo, setFiscalNo] = useState<Record<string, string>>({});
+  const [financeOn, setFinanceOn] = useState(false);
+  useEffect(() => {
+    void apiJson<{ enabled: boolean }>("/finance/module").then((row) => setFinanceOn(row.enabled === true)).catch(() => setFinanceOn(false));
+  }, [apiJson]);
   const load = useCallback(async () => {
     if (!branchId) return;
     setRows(await apiJson<Purchase[]>(`/stock/purchases?branchId=${branchId}`));
@@ -443,23 +495,33 @@ function PurchasesScreen({ apiJson, branchId: initialBranch, branches, canWrite,
   useEffect(() => { void load().catch((reason) => onError(describeWorkspaceError(reason, "As compras não abriram."))); }, [load, onError]);
   async function send(id: string) {
     try {
-      const sent = await apiJson<{ message: string; whatsappUrl: string | null }>(`/stock/purchases/${id}/send`, { method: "POST" });
+      const sent = await apiJson<{ message: string; whatsappUrl: string | null; quoteUrl: string }>(`/stock/purchases/${id}/send`, { method: "POST", body: JSON.stringify({ origin: window.location.origin }) });
       if (sent.whatsappUrl) window.open(sent.whatsappUrl, "_blank", "noopener,noreferrer");
       onError(null);
-      onMessage(sent.whatsappUrl ? "Pedido aberto no WhatsApp do fornecedor." : sent.message);
+      onMessage(sent.whatsappUrl ? "Cotação aberta no WhatsApp do fornecedor." : sent.message);
       await load();
     } catch (reason) {
-      onError(describeWorkspaceError(reason, "O pedido não foi enviado."));
+      onError(describeWorkspaceError(reason, "A cotação não foi enviada."));
+    }
+  }
+  async function approve(id: string) {
+    try {
+      await apiJson(`/stock/purchases/${id}/approve`, { method: "POST" });
+      onError(null);
+      onMessage("Pedido aprovado. O título entrou no contas a pagar.");
+      await load();
+    } catch (reason) {
+      onError(describeWorkspaceError(reason, "O pedido não foi aprovado."));
     }
   }
   async function receive(id: string) {
     try {
-      await apiJson(`/stock/purchases/${id}/receive`, { method: "POST" });
+      await apiJson(`/stock/purchases/${id}/receive`, { method: "POST", body: JSON.stringify({ fiscalDocumentNo: fiscalNo[id] ?? "" }) });
       onError(null);
-      onMessage("Pedido recebido. O saldo da filial aumentou.");
+      onMessage("Pedido atendido. A nota entrou no título e o saldo da filial aumentou.");
       await load();
     } catch (reason) {
-      onError(describeWorkspaceError(reason, "O recebimento não concluiu."));
+      onError(describeWorkspaceError(reason, "O atendimento não concluiu."));
     }
   }
   async function cancel(id: string) {
@@ -476,20 +538,26 @@ function PurchasesScreen({ apiJson, branchId: initialBranch, branches, canWrite,
     <section className="mini-card cadastro-list">
       <h2 className="cadastro-list__title">Compras</h2>
       <BranchField branches={branches} branchId={branchId} onBranch={setBranchId} />
+      <p className="os-rule-banner">A necessidade vira pedido. A cotação, a aprovação e o atendimento ficam neste grid. Cada botão segue a permissão do perfil.</p>
       {rows.map((row) => (
         <article className="mini-section" key={row.id}>
-          <h4>{row.supplierName} · {PURCHASE_STATUS[row.status] ?? row.status}</h4>
-          <p className="table-subtle">{new Date(row.createdAt).toLocaleString("pt-BR")}{row.supplierPhone ? ` · ${row.supplierPhone}` : ""}</p>
+          <h4>{row.orderNo || "Pedido"} · {row.supplierName} · {PURCHASE_STATUS[row.status] ?? row.status}</h4>
+          <p className="table-subtle">{new Date(row.createdAt).toLocaleString("pt-BR")}{row.fiscalDocumentNo ? ` · Nota ${row.fiscalDocumentNo}` : ""}</p>
           <ul>
-            {row.lines.map((line) => <li key={`${row.id}-${line.name}`}>{line.name}: {Number(line.quantity)} {line.unit}</li>)}
+            {row.lines.map((line) => <li key={`${row.id}-${line.name}`}>{line.name}: {Number(line.quantity)} {line.unit}{line.unitPrice ? ` · ${Number(line.unitPrice).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}` : ""}</li>)}
           </ul>
-          {canWrite && (row.status === "draft" || row.status === "sent") ? (
-            <div className="button-row">
-              <button className="button" type="button" onClick={() => void send(row.id)}>Enviar no WhatsApp</button>
-              <button className="button-secondary" type="button" onClick={() => void receive(row.id)}>Receber</button>
-              <button className="button-secondary" type="button" onClick={() => void cancel(row.id)}>Cancelar</button>
-            </div>
-          ) : null}
+          <div className="button-row">
+            {canQuote && (row.status === "draft" || row.status === "sent" || row.status === "answered") ? <button className="button" type="button" onClick={() => void send(row.id)}>Enviar cotação</button> : null}
+            {canApprove && row.status === "answered" ? <button className="button" type="button" onClick={() => void approve(row.id)}>Aprovar pedido</button> : null}
+            {canFulfill && row.status === "approved" ? (
+              <>
+                <input value={fiscalNo[row.id] ?? ""} onChange={(event) => setFiscalNo((current) => ({ ...current, [row.id]: event.target.value }))} placeholder="Documento fiscal" />
+                <button className="button" type="button" onClick={() => void receive(row.id)}>Atender pedido</button>
+              </>
+            ) : null}
+            {!financeOn && canFulfill && (row.status === "draft" || row.status === "sent") ? <button className="button-secondary" type="button" onClick={() => void receive(row.id)}>Receber estoque</button> : null}
+            {canQuote && (row.status === "draft" || row.status === "sent" || row.status === "answered") ? <button className="button-secondary" type="button" onClick={() => void cancel(row.id)}>Cancelar</button> : null}
+          </div>
         </article>
       ))}
       {rows.length === 0 ? <p className="os-rule-banner">Nenhum pedido nesta filial.</p> : null}

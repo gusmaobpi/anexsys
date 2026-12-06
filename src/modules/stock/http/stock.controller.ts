@@ -87,6 +87,16 @@ class PurchaseBody {
   materialIds!: string[];
 }
 
+class SendPurchaseBody {
+  @IsOptional() @IsString()
+  origin?: string;
+}
+
+class ReceivePurchaseBody {
+  @IsOptional() @IsString()
+  fiscalDocumentNo?: string;
+}
+
 class PartBody {
   @IsUUID()
   materialId!: string;
@@ -192,21 +202,28 @@ export class StockController {
     return this.stockService.purchases(principal.tenantId, branchId);
   }
 
-  @Permissions('stock.write')
+  @Permissions('purchase.quote')
   @Post('purchases/:id/send')
-  send(@Param('id', new ParseUUIDPipe()) id: string, @CurrentTenantId() tenantId: string | null, @CurrentRequest() request: PlatformRequest) {
+  send(@Param('id', new ParseUUIDPipe()) id: string, @Body() body: SendPurchaseBody, @CurrentTenantId() tenantId: string | null, @CurrentRequest() request: PlatformRequest) {
     const principal = this.principal(tenantId, request);
-    return this.stockService.sendPurchase(principal.tenantId, id, principal.branches);
+    return this.stockService.sendPurchase(principal.tenantId, principal.userId, id, principal.branches, body.origin);
   }
 
-  @Permissions('stock.write')
+  @Permissions('purchase.approve')
+  @Post('purchases/:id/approve')
+  approve(@Param('id', new ParseUUIDPipe()) id: string, @CurrentTenantId() tenantId: string | null, @CurrentRequest() request: PlatformRequest) {
+    const principal = this.principal(tenantId, request);
+    return this.stockService.approvePurchase(principal.tenantId, principal.userId, id, principal.branches);
+  }
+
+  @Permissions('purchase.fulfill')
   @Post('purchases/:id/receive')
-  receive(@Param('id', new ParseUUIDPipe()) id: string, @CurrentTenantId() tenantId: string | null, @CurrentRequest() request: PlatformRequest) {
+  receive(@Param('id', new ParseUUIDPipe()) id: string, @Body() body: ReceivePurchaseBody, @CurrentTenantId() tenantId: string | null, @CurrentRequest() request: PlatformRequest) {
     const principal = this.principal(tenantId, request);
-    return this.stockService.receivePurchase(principal.tenantId, principal.userId, id, principal.branches);
+    return this.stockService.receivePurchase(principal.tenantId, principal.userId, id, principal.branches, body.fiscalDocumentNo);
   }
 
-  @Permissions('stock.write')
+  @Permissions('purchase.quote')
   @Post('purchases/:id/cancel')
   cancelPurchase(@Param('id', new ParseUUIDPipe()) id: string, @CurrentTenantId() tenantId: string | null, @CurrentRequest() request: PlatformRequest) {
     const principal = this.principal(tenantId, request);

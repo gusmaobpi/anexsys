@@ -1529,7 +1529,7 @@ function CustomerFields({
       </div>
       {form.customerType === "company" ? (
         <>
-          <p className="table-subtle">A busca preenche a ficha pública do CNPJ. O que já estiver digitado permanece. Complete a inscrição estadual e a municipal.</p>
+          <p className="table-subtle">A busca preenche a ficha pública do CNPJ. O que já estiver digitado permanece. Complete a inscrição estadual e a municipal. A conta do ativo, o grupo de receita e as retenções ficam em Financeiro, no vínculo contábil.</p>
           <div className="filters-grid">
             <label className="field"><span>Inscrição estadual</span><input value={form.stateRegistration} onChange={(event) => onChange((current) => ({ ...current, stateRegistration: event.target.value }))} /></label>
             <label className="field"><span>Inscrição municipal</span><input value={form.municipalRegistration} onChange={(event) => onChange((current) => ({ ...current, municipalRegistration: event.target.value }))} /></label>
