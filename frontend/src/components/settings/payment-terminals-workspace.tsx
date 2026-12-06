@@ -6,7 +6,8 @@ import { useWorkspaceManager, useWorkspaceRegistration, useWorkspaceScopedState 
 import { useWorkspacePane, useWorkspaceSearchParams } from "@/components/app-shell/workspace-pane";
 import { useWorkspaceViewportMode } from "@/components/app-shell/workspace-responsive";
 import { useSession } from "@/components/providers/session-provider";
-import { PAYMENT_PROVIDER_OPTIONS, paymentProviderLabel } from "@/components/settings/payment-provider-list";
+import { readMachinePhoto } from "@/components/settings/machine-photo";
+import { PAYMENT_PROVIDER_OPTIONS, paymentProviderLabel, type PaymentProviderConfigRecord } from "@/components/settings/payment-provider-list";
 import {
   applyPaymentTerminalFilters,
   buildPaymentTerminalExcelCsv,
@@ -19,17 +20,23 @@ import { WorkspaceFlash, describeWorkspaceError } from "@/components/ui/workspac
 type TerminalForm = {
   name: string;
   terminalCode: string;
+  serialNo: string;
   provider: string;
   isDefault: boolean;
   active: boolean;
+  identificationMimeType: string;
+  identificationBase64: string;
 };
 
 const emptyForm = (): TerminalForm => ({
   name: "",
   terminalCode: "",
+  serialNo: "",
   provider: "cielo",
   isDefault: false,
   active: true,
+  identificationMimeType: "",
+  identificationBase64: "",
 });
 
 export function PaymentTerminalsWorkspace() {
@@ -47,6 +54,11 @@ export function PaymentTerminalsWorkspace() {
   const [message, setMessage] = useState<string | null>(null);
   const [records, setRecords] = useState<PaymentTerminalRecord[]>([]);
   const [form, setForm] = useWorkspaceScopedState<TerminalForm>("settings.payment-terminals.form", emptyForm());
+  const [readingPhoto, setReadingPhoto] = useState(false);
+  const [photoTouched, setPhotoTouched] = useState(false);
+  const [photoNote, setPhotoNote] = useState<string | null>(null);
+  const [merchantHint, setMerchantHint] = useState<string | null>(null);
+  const [partnerByProvider, setPartnerByProvider] = useState<Record<string, boolean>>({});
   const { closeWorkspace } = useWorkspaceManager();
   const isFormWorkspace = workspaceMode === "new" || Boolean(focusRecordId);
   const isListWorkspace = !isFormWorkspace;
@@ -157,6 +169,9 @@ export function PaymentTerminalsWorkspace() {
     }
     const timeoutId = window.setTimeout(() => {
       setForm(emptyForm());
+      setPhotoTouched(false);
+      setPhotoNote(null);
+      setMerchantHint(null);
     }, 0);
     return () => window.clearTimeout(timeoutId);
   }, [setForm, workspaceMode]);
@@ -169,14 +184,61 @@ export function PaymentTerminalsWorkspace() {
     if (!record) {
       return;
     }
+    setPhotoTouched(false);
+    setMerchantHint(null);
+    setPhotoNote(record.hasIdentificationImage ? "Este terminal já tem a foto da maquininha." : null);
     setForm({
       name: record.name,
       terminalCode: record.terminalCode,
+      serialNo: record.serialNo ?? "",
       provider: record.provider,
       isDefault: record.isDefault,
       active: record.status === "active",
+      identificationMimeType: "",
+      identificationBase64: "",
     });
   }, [focusRecordId, records, setForm, workspaceMode]);
+
+  useEffect(() => {
+    const companyId = session?.activeEmpresaId;
+    if (!companyId || !canRead) {
+      return;
+    }
+    let cancelled = false;
+    void apiJson<PaymentProviderConfigRecord[]>(`/payment-provider-configs?companyId=${encodeURIComponent(companyId)}`)
+      .then((rows) => {
+        if (cancelled) return;
+        const next: Record<string, boolean> = {};
+        for (const row of rows) {
+          if (row.status === "active") next[row.provider] = row.partnershipActive === true;
+        }
+        setPartnerByProvider(next);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [apiJson, canRead, session?.activeEmpresaId, session?.tenantId]);
+
+  useEffect(() => {
+    if (!activeRecord?.hasIdentificationImage || photoTouched) {
+      return;
+    }
+    let cancelled = false;
+    void apiJson<{ mimeType: string | null; contentBase64: string | null }>(`/payment-terminals/${activeRecord.id}/identification`)
+      .then((image) => {
+        if (cancelled || !image.mimeType || !image.contentBase64) return;
+        setForm((current) => ({
+          ...current,
+          identificationMimeType: image.mimeType ?? "",
+          identificationBase64: image.contentBase64 ?? "",
+        }));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [activeRecord?.hasIdentificationImage, activeRecord?.id, apiJson, photoTouched, setForm]);
 
   async function handleCreate(event: { preventDefault(): void }, intent: CadastroSaveIntent = "close") {
     event.preventDefault();
@@ -194,6 +256,9 @@ export function PaymentTerminalsWorkspace() {
           provider: form.provider,
           name: form.name.trim(),
           terminalCode: form.terminalCode.trim(),
+          serialNo: form.serialNo.trim(),
+          identificationMimeType: form.identificationMimeType || undefined,
+          identificationBase64: form.identificationBase64 || undefined,
           isDefault: form.isDefault,
         }),
       });
@@ -220,6 +285,13 @@ export function PaymentTerminalsWorkspace() {
         body: JSON.stringify({
           name: form.name.trim(),
           terminalCode: form.terminalCode.trim(),
+          serialNo: form.serialNo.trim(),
+          ...(photoTouched
+            ? {
+                identificationMimeType: form.identificationMimeType,
+                identificationBase64: form.identificationBase64,
+              }
+            : {}),
           isDefault: form.isDefault,
           status: form.active ? "active" : "inactive",
         }),
@@ -364,6 +436,63 @@ export function PaymentTerminalsWorkspace() {
           <article className="mini-card cadastro-form">
             <form className="form-grid" onSubmit={workspaceMode === "new" ? handleCreate : handleUpdate}>
               <h3>{workspaceMode === "new" ? "Novo terminal" : "Alterar terminal"}</h3>
+              <div className="os-box" style={{ display: "grid", gap: 10 }}>
+                <span className="os-box__title">Foto da maquininha</span>
+                <p className="table-subtle" style={{ marginTop: 0 }}>
+                  Tire uma foto dos dados de identificação da sua maquininha e anexe a imagem. O AnexSys lê a operadora e o número lógico. Confira os campos antes de gravar.
+                </p>
+                <p className="table-subtle" style={{ marginTop: 0 }}>
+                  {partnerByProvider[form.provider]
+                    ? "Parceria marcada nesta operadora. Quando a conta da maquininha enviar as chaves, este terminal entra na cobrança."
+                    : "A parceria ainda não está marcada. A foto deixa o terminal pronto. As chaves continuam na operadora até você marcar a parceria."}
+                </p>
+                {form.identificationBase64 ? (
+                  <img
+                    alt="Resumo da maquininha"
+                    src={`data:${form.identificationMimeType || "image/jpeg"};base64,${form.identificationBase64}`}
+                    style={{ width: 220, maxWidth: "100%", borderRadius: 12 }}
+                  />
+                ) : null}
+                <input
+                  accept="image/jpeg,image/png,image/webp"
+                  disabled={saving || readingPhoto}
+                  type="file"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0] ?? null;
+                    event.target.value = "";
+                    if (!file) return;
+                    setReadingPhoto(true);
+                    setPhotoNote("Lendo a foto…");
+                    void readMachinePhoto(file)
+                      .then((result) => {
+                        setPhotoTouched(true);
+                        setMerchantHint(result.reading.merchantId);
+                        setForm((current) => ({
+                          ...current,
+                          provider: result.reading.provider ?? current.provider,
+                          name: current.name.trim() ? current.name : result.reading.name ?? current.name,
+                          terminalCode: current.terminalCode.trim() ? current.terminalCode : result.reading.terminalCode ?? current.terminalCode,
+                          serialNo: current.serialNo.trim() ? current.serialNo : result.reading.serialNo ?? current.serialNo,
+                          identificationMimeType: result.image.mimeType,
+                          identificationBase64: result.image.contentBase64,
+                        }));
+                        setPhotoNote(
+                          result.reading.terminalCode || result.reading.provider
+                            ? "Leitura pronta. Confira a operadora e o número lógico antes de gravar."
+                            : "A foto foi anexada. Não consegui ler os números. Confira o resumo e preencha o que ficou em branco.",
+                        );
+                      })
+                      .catch((error: unknown) => {
+                        setPhotoNote(error instanceof Error ? error.message : "A foto não pôde ser lida.");
+                      })
+                      .finally(() => setReadingPhoto(false));
+                  }}
+                />
+                {photoNote ? <p className="table-subtle">{photoNote}</p> : null}
+                {merchantHint ? (
+                  <p className="table-subtle">Código do estabelecimento lido na foto: {merchantHint}. Ele entra na operadora como merchantId.</p>
+                ) : null}
+              </div>
               <label className="field">
                 <span>Nome</span>
                 <input
@@ -376,10 +505,18 @@ export function PaymentTerminalsWorkspace() {
               <label className="field">
                 <span>Identificação / código</span>
                 <input
-                  placeholder="Número de série ou código da operadora"
+                  placeholder="Número lógico da maquininha"
                   required
                   value={form.terminalCode}
                   onChange={(event) => setForm((current) => ({ ...current, terminalCode: event.target.value }))}
+                />
+              </label>
+              <label className="field">
+                <span>Número de série</span>
+                <input
+                  placeholder="Série impressa no resumo"
+                  value={form.serialNo}
+                  onChange={(event) => setForm((current) => ({ ...current, serialNo: event.target.value }))}
                 />
               </label>
               <label className="field">

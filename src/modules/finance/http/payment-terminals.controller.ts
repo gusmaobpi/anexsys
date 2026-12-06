@@ -32,6 +32,18 @@ class CreatePaymentTerminalBody {
   terminalCode!: string;
 
   @IsOptional()
+  @IsString()
+  serialNo?: string;
+
+  @IsOptional()
+  @IsString()
+  identificationMimeType?: string;
+
+  @IsOptional()
+  @IsString()
+  identificationBase64?: string;
+
+  @IsOptional()
   @IsBoolean()
   isDefault?: boolean;
 }
@@ -44,6 +56,18 @@ class PatchPaymentTerminalBody {
   @IsOptional()
   @IsString()
   terminalCode?: string;
+
+  @IsOptional()
+  @IsString()
+  serialNo?: string;
+
+  @IsOptional()
+  @IsString()
+  identificationMimeType?: string;
+
+  @IsOptional()
+  @IsString()
+  identificationBase64?: string;
 
   @IsOptional()
   @IsBoolean()
@@ -98,9 +122,23 @@ export class PaymentTerminalsController {
       provider: body.provider,
       name: body.name,
       terminalCode: body.terminalCode,
+      serialNo: body.serialNo,
+      identificationMimeType: body.identificationMimeType,
+      identificationBase64: body.identificationBase64,
       isDefault: body.isDefault,
       actorUserId: principal.userId,
     });
+  }
+
+  @Permissions('finance.read')
+  @Get(':terminalId/identification')
+  async identification(
+    @Param('terminalId', new ParseUUIDPipe()) terminalId: string,
+    @CurrentTenantId() tenantId: string | null,
+    @CurrentRequest() request: PlatformRequest,
+  ) {
+    requirePrincipal(tenantId, request);
+    return this.terminalsService.getIdentification(tenantId as string, terminalId);
   }
 
   @Permissions('finance.write')
@@ -116,6 +154,9 @@ export class PaymentTerminalsController {
       tenantId: tenantId as string,
       name: body.name,
       terminalCode: body.terminalCode,
+      serialNo: body.serialNo,
+      identificationMimeType: body.identificationMimeType,
+      identificationBase64: body.identificationBase64,
       isDefault: body.isDefault,
       status: body.status,
       actorUserId: principal.userId,

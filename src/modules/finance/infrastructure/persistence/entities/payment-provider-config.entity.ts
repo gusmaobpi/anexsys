@@ -24,6 +24,9 @@ export class PaymentProviderConfigEntity extends SoftDeletableBusinessEntity {
   @Column({ name: 'credentials', type: 'jsonb', default: () => "'{}'" })
   credentials!: Record<string, string>;
 
+  @Column({ name: 'partnership_active', type: 'boolean', default: false })
+  partnershipActive!: boolean;
+
   @Column({ name: 'status', type: 'varchar', length: 30, default: 'active' })
   status!: 'active' | 'inactive';
 }

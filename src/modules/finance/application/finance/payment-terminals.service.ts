@@ -15,10 +15,15 @@ export type PaymentTerminalView = {
   provider: PaymentProviderName;
   name: string;
   terminalCode: string;
+  serialNo: string | null;
+  hasIdentificationImage: boolean;
   isDefault: boolean;
   status: 'active' | 'inactive';
   createdAt: Date;
 };
+
+const IDENTIFICATION_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const MAX_IDENTIFICATION_BYTES = 180_000;
 
 @Injectable()
 export class PaymentTerminalsService {
@@ -51,6 +56,9 @@ export class PaymentTerminalsService {
     provider: PaymentProviderName;
     name: string;
     terminalCode: string;
+    serialNo?: string | null;
+    identificationMimeType?: string | null;
+    identificationBase64?: string | null;
     isDefault?: boolean;
     actorUserId: string;
   }): Promise<PaymentTerminalView> {
@@ -61,6 +69,7 @@ export class PaymentTerminalsService {
     }
     const name = this.requireTerminalName(input.name);
     const terminalCode = this.requireTerminalCode(input.terminalCode);
+    const image = this.readIdentification(input.identificationMimeType, input.identificationBase64);
 
     const listed = await this.terminalRepository.findListedByBranch(input.tenantId, branch.id);
     const shouldBeDefault = input.isDefault === true || !listed.some((terminal) => terminal.isDefault);
@@ -76,6 +85,9 @@ export class PaymentTerminalsService {
         provider: input.provider,
         name,
         terminalCode,
+        serialNo: this.readSerial(input.serialNo),
+        identificationMime: image.mime,
+        identificationBase64: image.base64,
         isDefault: shouldBeDefault,
         status: 'active',
         isDeleted: false,
@@ -104,6 +116,9 @@ export class PaymentTerminalsService {
       tenantId: string;
       name?: string;
       terminalCode?: string;
+      serialNo?: string | null;
+      identificationMimeType?: string | null;
+      identificationBase64?: string | null;
       isDefault?: boolean;
       status?: 'active' | 'inactive';
       actorUserId: string;
@@ -115,6 +130,14 @@ export class PaymentTerminalsService {
     }
     if (input.terminalCode !== undefined) {
       entity.terminalCode = this.requireTerminalCode(input.terminalCode);
+    }
+    if (input.serialNo !== undefined) {
+      entity.serialNo = this.readSerial(input.serialNo);
+    }
+    if (input.identificationMimeType !== undefined || input.identificationBase64 !== undefined) {
+      const image = this.readIdentification(input.identificationMimeType, input.identificationBase64);
+      entity.identificationMime = image.mime;
+      entity.identificationBase64 = image.base64;
     }
     if (input.isDefault === true && !entity.isDefault) {
       await this.unsetDefaults(input.tenantId, entity.branchId, input.actorUserId, entity.id);
@@ -138,6 +161,14 @@ export class PaymentTerminalsService {
       metadata: { branchId: entity.branchId, provider: entity.provider },
     });
     return this.toView(saved);
+  }
+
+  async getIdentification(tenantId: string, id: string): Promise<{ mimeType: string | null; contentBase64: string | null }> {
+    const entity = await this.getTerminal(tenantId, id);
+    if (!entity.identificationMime || !entity.identificationBase64) {
+      return { mimeType: null, contentBase64: null };
+    }
+    return { mimeType: entity.identificationMime, contentBase64: entity.identificationBase64 };
   }
 
   async resolveForCharge(tenantId: string, branchId: string, terminalId?: string): Promise<PaymentTerminalEntity> {
@@ -190,6 +221,33 @@ export class PaymentTerminalsService {
     return trimmed;
   }
 
+  private readSerial(value: string | null | undefined): string | null {
+    const trimmed = value?.trim() ?? '';
+    if (!trimmed) {
+      return null;
+    }
+    if (trimmed.length > 80) {
+      throw new DomainValidationError('O número de série da maquininha passa de 80 caracteres.');
+    }
+    return trimmed;
+  }
+
+  private readIdentification(mime: string | null | undefined, base64: string | null | undefined): { mime: string | null; base64: string | null } {
+    const mimeType = mime?.trim() ?? '';
+    const content = base64?.trim() ?? '';
+    if (!mimeType && !content) {
+      return { mime: null, base64: null };
+    }
+    if (!IDENTIFICATION_MIME.has(mimeType) || !content) {
+      throw new DomainValidationError('Envie a foto da maquininha em JPG, PNG ou WebP.');
+    }
+    const bytes = Buffer.from(content, 'base64');
+    if (bytes.length === 0 || bytes.length > MAX_IDENTIFICATION_BYTES) {
+      throw new DomainValidationError('A foto da maquininha ficou grande demais. Anexe só o resumo da máquina.');
+    }
+    return { mime: mimeType, base64: content };
+  }
+
   private requireTerminalCode(value: string): string {
     const trimmed = value?.trim() ?? '';
     if (!trimmed) {
@@ -205,6 +263,8 @@ export class PaymentTerminalsService {
       provider: row.provider,
       name: row.name,
       terminalCode: row.terminalCode,
+      serialNo: row.serialNo ?? null,
+      hasIdentificationImage: Boolean(row.identificationBase64),
       isDefault: row.isDefault,
       status: row.status,
       createdAt: row.createdAt,

@@ -19,6 +19,7 @@ export type PaymentProviderConfigView = {
   provider: PaymentProviderName;
   environment: PaymentProviderEnvironment;
   credentials: Record<string, string>;
+  partnershipActive: boolean;
   status: 'active' | 'inactive';
   createdAt: Date;
 };
@@ -58,6 +59,7 @@ export class PaymentProviderConfigService {
     provider: PaymentProviderName;
     environment: PaymentProviderEnvironment;
     credentials?: Record<string, string>;
+    partnershipActive?: boolean;
     actorUserId: string;
   }): Promise<PaymentProviderConfigView> {
     await this.tenantService.getById(input.tenantId);
@@ -73,6 +75,7 @@ export class PaymentProviderConfigService {
         provider: input.provider,
         environment: input.environment,
         credentials,
+        partnershipActive: input.partnershipActive === true,
         status: 'active',
         isDeleted: false,
         deletedAt: null,
@@ -99,6 +102,7 @@ export class PaymentProviderConfigService {
       tenantId: string;
       environment?: PaymentProviderEnvironment;
       credentials?: Record<string, string>;
+      partnershipActive?: boolean;
       status?: 'active' | 'inactive';
       actorUserId: string;
     },
@@ -110,6 +114,9 @@ export class PaymentProviderConfigService {
     }
     if (input.credentials !== undefined) {
       entity.credentials = this.normalizeCredentials(input.credentials);
+    }
+    if (input.partnershipActive !== undefined) {
+      entity.partnershipActive = input.partnershipActive;
     }
     if (input.status !== undefined && input.status !== entity.status) {
       if (input.status === 'active') {
@@ -183,6 +190,7 @@ export class PaymentProviderConfigService {
       provider: row.provider,
       environment: row.environment,
       credentials: row.credentials ?? {},
+      partnershipActive: row.partnershipActive === true,
       status: row.status,
       createdAt: row.createdAt,
     };

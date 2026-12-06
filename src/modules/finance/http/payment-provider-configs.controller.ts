@@ -11,7 +11,7 @@ import {
   Query,
   UnauthorizedException,
 } from '@nestjs/common';
-import { IsEnum, IsIn, IsObject, IsOptional, IsUUID } from 'class-validator';
+import { IsBoolean, IsEnum, IsIn, IsObject, IsOptional, IsUUID } from 'class-validator';
 import { PaymentProviderName } from 'src/shared/domain/enums';
 import { Permissions } from 'src/platform/auth/permissions.decorator';
 import { CurrentRequest, CurrentTenantId } from 'src/platform/http/request-context.decorators';
@@ -32,6 +32,10 @@ class CreatePaymentProviderConfigBody {
   @IsOptional()
   @IsObject()
   credentials?: Record<string, string>;
+
+  @IsOptional()
+  @IsBoolean()
+  partnershipActive?: boolean;
 }
 
 class PatchPaymentProviderConfigBody {
@@ -42,6 +46,10 @@ class PatchPaymentProviderConfigBody {
   @IsOptional()
   @IsObject()
   credentials?: Record<string, string>;
+
+  @IsOptional()
+  @IsBoolean()
+  partnershipActive?: boolean;
 
   @IsOptional()
   @IsIn(['active', 'inactive'])
@@ -91,6 +99,7 @@ export class PaymentProviderConfigsController {
       provider: body.provider,
       environment: body.environment,
       credentials: body.credentials,
+      partnershipActive: body.partnershipActive,
       actorUserId: principal.userId,
     });
   }
@@ -108,6 +117,7 @@ export class PaymentProviderConfigsController {
       tenantId: tenantId as string,
       environment: body.environment,
       credentials: body.credentials,
+      partnershipActive: body.partnershipActive,
       status: body.status,
       actorUserId: principal.userId,
     });

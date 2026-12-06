@@ -19,6 +19,8 @@ export type PaymentTerminalRecord = {
   provider: string;
   name: string;
   terminalCode: string;
+  serialNo?: string | null;
+  hasIdentificationImage?: boolean;
   isDefault: boolean;
   status: "active" | "inactive";
   createdAt: string;

@@ -19,6 +19,15 @@ export class PaymentTerminalEntity extends SoftDeletableBusinessEntity {
   @Column({ name: 'terminal_code', type: 'varchar', length: 80 })
   terminalCode!: string;
 
+  @Column({ name: 'serial_no', type: 'varchar', length: 80, nullable: true })
+  serialNo!: string | null;
+
+  @Column({ name: 'identification_mime', type: 'varchar', length: 40, nullable: true })
+  identificationMime!: string | null;
+
+  @Column({ name: 'identification_base64', type: 'text', nullable: true })
+  identificationBase64!: string | null;
+
   @Column({ name: 'is_default', type: 'boolean', default: false })
   isDefault!: boolean;
 

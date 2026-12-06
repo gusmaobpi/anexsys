@@ -18,6 +18,7 @@ export type PaymentProviderConfigRecord = {
   provider: string;
   environment: string;
   credentials: Record<string, string>;
+  partnershipActive?: boolean;
   status: "active" | "inactive";
   createdAt: string;
 };
@@ -68,11 +69,12 @@ export function applyPaymentProviderConfigFilters(
 }
 
 export function buildPaymentProviderConfigExcelCsv(records: PaymentProviderConfigRecord[]) {
-  const header = ["Empresa", "Operadora", "Ambiente", "Status", "Cadastrada em"];
+  const header = ["Empresa", "Operadora", "Ambiente", "Parceria", "Status", "Cadastrada em"];
   const rows = records.map((record) => [
     record.companyName,
     paymentProviderLabel(record.provider),
     paymentProviderEnvironmentLabel(record.environment),
+    record.partnershipActive ? "Parceira" : "Aguardando",
     paymentProviderConfigStatusLabel(record.status),
     record.createdAt ? new Date(record.createdAt).toLocaleDateString("pt-BR") : "",
   ]);

@@ -31,6 +31,7 @@ type ProviderConfigForm = {
   credentials: CredentialEntry[];
   onlinePixEnabled: boolean;
   onlineCardEnabled: boolean;
+  partnershipActive: boolean;
   active: boolean;
 };
 
@@ -42,6 +43,7 @@ const emptyForm = (): ProviderConfigForm => ({
   credentials: [],
   onlinePixEnabled: false,
   onlineCardEnabled: false,
+  partnershipActive: false,
   active: true,
 });
 
@@ -210,6 +212,7 @@ export function PaymentProvidersWorkspace() {
       credentials: credentialsToEntries(record.credentials),
       onlinePixEnabled: record.credentials?.onlinePixEnabled === "true",
       onlineCardEnabled: record.credentials?.onlineCardEnabled === "true",
+      partnershipActive: record.partnershipActive === true,
       active: record.status === "active",
     });
   }, [focusRecordId, records, setForm, workspaceMode]);
@@ -234,6 +237,7 @@ export function PaymentProvidersWorkspace() {
             onlinePixEnabled: form.onlinePixEnabled,
             onlineCardEnabled: form.onlineCardEnabled,
           }),
+          partnershipActive: form.partnershipActive,
         }),
       });
       setMessage(
@@ -261,6 +265,7 @@ export function PaymentProvidersWorkspace() {
       const body: {
         environment: string;
         credentials: Record<string, string>;
+        partnershipActive: boolean;
         status?: "active" | "inactive";
       } = {
         environment: form.environment,
@@ -268,6 +273,7 @@ export function PaymentProvidersWorkspace() {
           onlinePixEnabled: form.onlinePixEnabled,
           onlineCardEnabled: form.onlineCardEnabled,
         }),
+        partnershipActive: form.partnershipActive,
       };
       if (form.active !== (activeRecord.status === "active")) {
         body.status = form.active ? "active" : "inactive";
@@ -379,10 +385,11 @@ export function PaymentProvidersWorkspace() {
           buildExcelCsv={buildPaymentProviderConfigExcelCsv}
           canInactivate={(row) => row.status !== "inactive"}
           canWrite={canWrite}
-          columnStorageKey="anexsys.frontend.payment-providers.grid-columns.v1"
+          columnStorageKey="anexsys.frontend.payment-providers.grid-columns.v2"
           columns={[
             { id: "company", label: "Empresa", locked: true, render: (row) => <strong>{row.companyName}</strong> },
             { id: "provider", label: "Operadora", render: (row) => paymentProviderLabel(row.provider) },
+            { id: "partnership", label: "Parceria", render: (row) => (row.partnershipActive ? "Parceira" : "Aguardando") },
             {
               id: "environment",
               label: "Ambiente",
@@ -406,7 +413,7 @@ export function PaymentProvidersWorkspace() {
               ),
             },
           ]}
-          defaultColumnIds={["company", "provider", "environment", "status"]}
+          defaultColumnIds={["company", "provider", "partnership", "environment", "status"]}
           emptyFilters={{ provider: "", status: "" }}
           emptyMessage="Nenhuma operadora configurada para esta empresa."
           excelFileName="pagamentos-operadoras.csv"
@@ -516,6 +523,20 @@ export function PaymentProvidersWorkspace() {
                   Cielo: as chaves têm de ser exatamente clientId, accessToken e merchantId. O texto longo do portal entra em accessToken. Não use clientSecret.
                 </small>
               </div>
+              <label className="field field--checkbox">
+                <input
+                  checked={form.partnershipActive}
+                  disabled={saving}
+                  type="checkbox"
+                  onChange={(event) => setForm((current) => ({ ...current, partnershipActive: event.target.checked }))}
+                />
+                <span>Operadora parceira</span>
+              </label>
+              <p className="table-subtle">
+                {form.partnershipActive
+                  ? "Parceria marcada. Quando a conta da maquininha enviar as chaves, grave clientId, accessToken e merchantId abaixo. O terminal da foto entra na cobrança."
+                  : "Marque quando a parceria estiver fechada. Até lá, as chaves coladas abaixo continuam valendo e a foto do terminal já deixa a máquina pronta."}
+              </p>
               <div className="os-box" style={{ display: "grid", gap: 10 }}>
                 <span className="os-box__title">Formas de pagamento digital no link da OS (WhatsApp / E-commerce)</span>
                 <p className="table-subtle" style={{ marginTop: 0 }}>
