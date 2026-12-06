@@ -55,6 +55,12 @@ const navSections: NavSection[] = [
         requiredPermissions: ["customers.read"],
       },
       {
+        href: "/stock/suppliers",
+        label: "Fornecedores",
+        hint: "Quem entrega e em quanto tempo",
+        requiredPermissions: ["stock.read"],
+      },
+      {
         href: "/body-parts",
         label: "Partes do Corpo",
         hint: "Master data de medidas",
@@ -327,7 +333,6 @@ export function RoleAwareNav({
       title: "Estoque",
       items: [
         { href: "/stock/materials", label: "Materiais", hint: "Peças de reposição da conta", requiredPermissions: ["stock.read"] },
-        { href: "/stock/suppliers", label: "Fornecedores", hint: "Quem entrega e em quanto tempo", requiredPermissions: ["stock.read"] },
         { href: "/stock/balances", label: "Estoque da filial", hint: "Saldo, mínimo e média informada", requiredPermissions: ["stock.read"] },
         { href: "/stock/replenishment", label: "Ressuprimento", hint: "Sugestão quando chega no ponto de compra", requiredPermissions: ["stock.read"] },
         { href: "/stock/purchases", label: "Compras", hint: "Pedido, WhatsApp e recebimento", requiredPermissions: ["stock.read"] },
