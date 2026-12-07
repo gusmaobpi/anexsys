@@ -186,18 +186,20 @@ export function AdminShell({ children }: Readonly<{ children: ReactNode }>) {
       <div className="workspace">
         <header className="topbar">
           <div className="topbar__identity">
-            <button
-              aria-label={sidebarVisible ? "Recolher menu lateral" : "Expandir menu lateral"}
-              className="topbar__sidebar-toggle"
-              onClick={handleToggleSidebar}
-              title={sidebarVisible ? "Recolher menu lateral" : "Expandir menu lateral"}
-              type="button"
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="3" y="3" width="18" height="18" rx="3" />
-                <line x1="9" y1="3" x2="9" y2="21" />
-              </svg>
-            </button>
+            {isMobile ? (
+              <button
+                aria-label={sidebarVisible ? "Recolher menu lateral" : "Expandir menu lateral"}
+                className="topbar__sidebar-toggle"
+                onClick={handleToggleSidebar}
+                title={sidebarVisible ? "Recolher menu lateral" : "Expandir menu lateral"}
+                type="button"
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="3" y="3" width="18" height="18" rx="3" />
+                  <line x1="9" y1="3" x2="9" y2="21" />
+                </svg>
+              </button>
+            ) : null}
 
             <div className="topbar__brand-badge">
               <div className="topbar__brand-logo" aria-hidden="true">
